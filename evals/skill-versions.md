@@ -1,6 +1,6 @@
 # Skill versions
 
-How the skill in [kernel-truth](https://github.com/ramos-99/kernel-truth) changed, and what each draft did on the four development cases: tetragon-multi-sopath, kubearmor-lsm-audit, bpftrace-iterators and scx-cidland-eevdf.
+How the skill in [kernel-truth](https://github.com/ramos-99/kernel-truth) (not public yet) changed, and what each draft did on the four development cases: tetragon-multi-sopath, kubearmor-lsm-audit, bpftrace-iterators and scx-cidland-eevdf.
 
 These are development results: one run per case, Sonnet 5.5 at medium effort, graded by the case graders. They guided the next draft and are not the published result. That comes from evaluating 1.0.0 on fresh cases.
 
