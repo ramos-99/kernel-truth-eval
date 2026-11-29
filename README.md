@@ -40,7 +40,7 @@ Claims in the feature cases, audited as described below:
 
 20 of the 22 wrong claims are in `scx-cidland-eevdf`. These are single runs, so the differences are within noise.
 
-The skill has to beat that one sentence. It will also be compared with a line in `CLAUDE.md`, since [Vercel](https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals) found rules in `AGENTS.md` beating a skill that often didn't fire.
+The skill has to beat that one sentence. They will be compared directly, with the skill invoked in the prompt so that both are always seen. Whether an installed skill fires by itself is a separate question, and [Vercel](https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals) found that it often doesn't.
 
 ## Cases
 

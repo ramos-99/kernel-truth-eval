@@ -16,6 +16,15 @@ enum ad_action { AD_ALLOW, AD_AUDIT, AD_BLOCK };
 #define AD_EV_RET "retval"
 #define AD_EV_OID "oid" // owner id in owner-only alerts
 
+// 1b. If Audit rules are kept in an outer map of their own (same layout as
+//     kubearmor_containers), its pinned name. ad_rule() still makes the value.
+// #define AD_AUDIT_MAP "kubearmor_audit_containers"
+
+// 1c. If Audit rules use other keys in the same inner map, a macro
+//     AD_KEY_HOOK(inner, path, kind, action) run before the rule is stored.
+//     It may change path (the key's 200-byte path) and add entries to inner
+//     with bpf_map_update_elem.
+
 // 2. Size of the value in the inner rule maps of kubearmor_containers.
 #define AD_VAL_SIZE 4
 

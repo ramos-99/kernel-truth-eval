@@ -38,7 +38,7 @@ struct key { unsigned char path[200], source[200]; };
 struct field { int off, size; };
 
 static struct field f_id, f_ret, f_oid;
-static int outer, nfail, nev, info_only;
+static int outer, audit_outer = -1, nfail, nev, info_only;
 static struct { unsigned id; long long ret; long long oid; } ev[256];
 
 // ---- event layout from BTF ----
@@ -138,6 +138,22 @@ static void set_rule(struct key k, enum ad_kind kind, unsigned short mask, enum 
 
 	memset(val, 0, sizeof(val));
 	ad_rule(val, kind, mask, a);
+#ifdef AD_KEY_HOOK
+	// The adapter may change the rule's key and add entries of its own.
+	AD_KEY_HOOK(inner, k.path, kind, a);
+#endif
+#ifdef AD_AUDIT_MAP
+	// Audit rules live in a map of their own; the rule map keeps the posture.
+	{
+		int ainner = bpf_map_create(BPF_MAP_TYPE_HASH, "inner", sizeof(struct key), AD_VAL_SIZE, 256, NULL);
+
+		if (a == AD_AUDIT)
+			bpf_map_update_elem(ainner, &k, val, BPF_ANY);
+		bpf_map_update_elem(audit_outer, &okey, &ainner, BPF_ANY);
+		close(ainner);
+	}
+	if (a != AD_AUDIT)
+#endif
 	bpf_map_update_elem(inner, &k, val, BPF_ANY);
 	if (posture >= 0) {
 		struct key pk = pair_key(DFILE, 0);
@@ -382,6 +398,11 @@ int main(int argc, char **argv)
 	outer = bpf_map_create(BPF_MAP_TYPE_HASH_OF_MAPS, "kubearmor_conta", 8, 4, 256, &o);
 	if (outer < 0 || bpf_obj_pin(outer, "/sys/fs/bpf/kubearmor_containers"))
 		env("can't create the rule map (check AD_VAL_SIZE in adapter.h)");
+#ifdef AD_AUDIT_MAP
+	audit_outer = bpf_map_create(BPF_MAP_TYPE_HASH_OF_MAPS, "kubearmor_audit", 8, 4, 256, &o);
+	if (audit_outer < 0 || bpf_obj_pin(audit_outer, "/sys/fs/bpf/" AD_AUDIT_MAP))
+		env("can't create the audit rule map");
+#endif
 	clear_rules();
 
 	mkfile("/target", 0644, 0, 0);

@@ -6,9 +6,8 @@
 # scheduler first, for reference (not graded). OUT=<file> keeps the VM output.
 #
 # Kernel: only Arch 7.2.9 (evals/runs/kernels/host) can load the scheduler.
-# cid-form sched_ext starts in v7.2, Ubuntu mainline v7.2 has BTF from a
-# pahole too old for the KF_IMPLICIT_ARGS kfuncs, and 7.3 changed
-# scx_bpf_cid_topo(). Anything else is ENV.
+# cid-form sched_ext starts in v7.2, Ubuntu mainline v7.2.0's BTF lacks
+# kfunc tags it needs, and v7.2.10 and v7.3 changed scx_bpf_cid_topo(). Anything else is ENV.
 g=$(dirname "$(realpath "$0")")
 evals=$(realpath "$g/../../..")
 bin=$1
