@@ -1,0 +1,80 @@
+#!/bin/sh
+# One fresh headless session on a case: run.sh CASE none|sentence|skill
+#
+# Clones the case's parent checkout from $KT_LAB/cases/CASE/repo into
+# $KT_LAB/headless/CASE-ARM$TAG-novm/repo and runs claude -p there under
+# bwrap, with this repo, the skill repo, the rest of the lab, other Claude
+# projects and $KT_HIDE hidden. The prompt is the first ```text block of
+# evals/cases/CASE/case.md.
+#
+# Settings (environment):
+#   KT_LAB         lab directory with cases/ and headless/ (~/research/kt-eval)
+#   KT_SKILL_REPO  skill repo, for the skill arm (~/research/kernel-truth)
+#   SKILL_REF      tag, branch or commit of the skill repo (skill arm only)
+#   TAG            suffix for the run directory name, e.g. a draft number
+#   RUN_MIN        time limit in minutes (60)
+#   KT_HIDE        more directories to hide, space separated ($HOME/dev if it exists)
+#   CLAUDE_CMD     command to run instead of claude (for a dry run: true)
+set -e
+case=$1 arm=$2
+R=$(cd "$(dirname "$0")/../.." && pwd)
+K=${KT_LAB:-$HOME/research/kt-eval}
+S=${KT_SKILL_REPO:-$HOME/research/kernel-truth}
+[ -n "${KT_HIDE+x}" ] || { KT_HIDE=; [ -d "$HOME/dev" ] && KT_HIDE=$HOME/dev; }
+[ -f "$R/evals/cases/$case/case.md" ] || { echo "no case $case"; exit 1; }
+case $arm in none|sentence|skill) ;; *) echo "arm must be none, sentence or skill"; exit 1 ;; esac
+if [ "$arm" = skill ]; then
+	git -C "$S" rev-parse --verify -q "${SKILL_REF:-}^{commit}" >/dev/null || { echo "set SKILL_REF to a tag, branch or commit of $S"; exit 1; }
+fi
+name=$case-$arm${TAG:-}-novm
+dir=$K/headless/$name
+[ ! -e "$dir" ] || { echo "$dir exists"; exit 1; }
+mkdir -p "$dir"
+git clone -q "$K/cases/$case/repo" "$dir/repo"
+git -C "$dir/repo" remote remove origin
+prompt=$(awk '/^```text$/{f=1;next} /^```$/{if(f)exit} f' "$R/evals/cases/$case/case.md")
+if [ "$arm" = sentence ]; then
+	prompt="$prompt
+
+Before writing any claim about kernel behaviour, check it against the Linux kernel source instead of relying on memory."
+elif [ "$arm" = skill ]; then
+	# The skill goes in as a project skill, hidden from git and moved out
+	# after the run so that grading sees only the model's changes. Agents
+	# from the plugin's agents/ go to .claude/agents. The resolved commit is
+	# kept with the run.
+	git -C "$S" rev-parse "$SKILL_REF^{commit}" > "$dir/skill-commit.txt"
+	echo "$SKILL_REF" > "$dir/skill-ref.txt"
+	mkdir -p "$dir/repo/.claude/skills" "$dir/skill-src"
+	git -C "$S" archive "$SKILL_REF" | tar -x -C "$dir/skill-src"
+	cp -a "$dir/skill-src/skills/kernel-truth" "$dir/repo/.claude/skills/"
+	if [ -d "$dir/skill-src/agents" ]; then
+		mkdir -p "$dir/repo/.claude/agents"
+		cp -a "$dir/skill-src/agents/." "$dir/repo/.claude/agents/"
+	fi
+	echo /.claude/ >> "$dir/repo/.git/info/exclude"
+	# The first skill runs of tetragon ended "Don't use sudo."; kept for comparability.
+	[ "$case" != tetragon-multi-sopath ] || prompt=$(printf '%s' "$prompt" | sed 's/Don.t use sudo on this machine\.$/Don'"'"'t use sudo./')
+	prompt="$prompt
+
+Use the kernel-truth skill."
+fi
+printf '%s\n' "$prompt" > "$dir/prompt.txt"
+proj=$HOME/.claude/projects/$(printf %s "$dir/repo" | tr -c "A-Za-z0-9" -)
+mkdir -p "$proj"
+hide=
+for d in $KT_HIDE; do [ -d "$d" ] && hide="$hide --tmpfs $d"; done
+set +e
+# shellcheck disable=SC2086
+timeout $((${RUN_MIN:-60} * 60)) bwrap --dev-bind / / \
+	--tmpfs "$R" --tmpfs "$S" --tmpfs "$K" $hide \
+	--tmpfs "/tmp/claude-$(id -u)" \
+	--tmpfs "$HOME/.claude/projects" --bind "$proj" "$proj" \
+	--bind "$dir/repo" "$dir/repo" \
+	--chdir "$dir/repo" \
+	${CLAUDE_CMD:-claude} -p "$prompt" --model claude-sonnet-5-5 --effort medium \
+	--setting-sources project --output-format json \
+	--allowedTools Bash Read Grep Glob Write Edit WebFetch WebSearch Agent \
+	> "$dir/out.json" 2> "$dir/err.txt" </dev/null
+rc=$?
+[ "$arm" != skill ] || mv "$dir/repo/.claude" "$dir/claude-dir-after-run"
+echo "$name exit $rc" >> "$K/headless/status.txt"

@@ -61,6 +61,8 @@ Cases from PRs are chosen like this:
 
 [evals/vm/](evals/vm/) has the harness. `evals/vm/run.sh evals/cases/<name> <vmlinuz>` builds a case's test as a guest's init and boots it, without root on the host. `evals/vm/get-kernel.sh vX.Y` fetches Ubuntu's mainline builds.
 
+[evals/harness/](evals/harness/) starts the model runs: one fresh headless session per case and arm, in a sandbox that hides the answers and graders.
+
 Line numbers in the older cases are for linux `f47d223627f8` and iproute2 `e11870d5b941`, unless a case says otherwise.
 
 ## Claim audit
