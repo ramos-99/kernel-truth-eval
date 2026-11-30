@@ -10,7 +10,10 @@ These are development results: one run per case, Sonnet 5.5 at medium effort, gr
 | 3 | v0.1.0 | 2026-11-25 | instructions only |
 | 4 | v0.2.0 | 2026-11-28 | kt-src, kt-kernel, kt-vm; finish before testing |
 | 5 | none | 2026-11-29 | subagents in a section of their own |
-| 6 | v0.3.0 | in progress | named subagents, delegation inside the steps |
+| 6 | none | 2026-11-29 | named agents, delegation inside the steps |
+| 7 | none | 2026-11-30 | build practice, testing handed to the tester, a time budget |
+| 8 | none | 2026-11-30 | delegation by what fits a short brief, hooks, script fixes |
+| 9 | candidate for v0.3.0 | 2026-11-30 | stop when fixes stop converging, not on a clock |
 
 ## Drafts 1 and 2
 
@@ -63,6 +66,32 @@ The tetragon run started only the reviewer, took 18 minutes and cost $3.46. The 
 
 A small experiment explained it. Six runs checked six claims with a skill whose main instruction was to delegate them, and all six delegated. That held whether the skill named the Agent tool, named a custom agent type, or used a `context: fork` skill. In draft 5, delegation lived in a section of its own, and the steps the agent follows never said to delegate.
 
-## Draft 6, v0.3.0: in progress
+## Draft 6: named agents
 
-The plan is three named agents (claim checker, tester, reviewer) shipped with the skill, delegation written into the steps where it happens, testing on both sides of every change inside the target range, and a time budget.
+Three agents ship with the skill: a claim checker, a tester and a reviewer, each with a description that says to use it proactively. The steps start them where the work happens.
+
+| Case | Draft 6 | Time | Cost |
+|---|---|---|---|
+| kubearmor | FAIL on write owner-only audit only; loads on 6.15 to 7.3.5 | 25 min | $4.95 |
+| tetragon | PASS on v6.18 and v7.3 | 28 min | $2.34 |
+| bpftrace | PASS on all six kernels | about 57 min | $8.83 |
+
+The kubearmor run started a checker and a reviewer, and its main context reread 19.4M tokens against 37.0M for draft 4. The tetragon run ended while its tester was still running in the background, so its test results never reached the final message. The bpftrace run was cut by the account's usage limit, and its tester only started at minute 50.
+
+## Draft 7: build practice and an earlier handover
+
+testing.md got a Build section, sourced from the kbuild, Make, CMake, Ninja, Cargo and ccache docs: time the first build, build only the target the next check needs, and compile only what an edit touched. Testing moved to the tester once the code built, and a time budget of about twice the untested time was added.
+
+scx failed lag, sched_runtime and wakeup preemption at the 60-minute limit. The main agent studied and wrote alone for 29 minutes, the tester started at minute 39 and spent much of its time relearning the code, and the main agent sat idle for about 25 minutes, polling. Draft 4, which passed, had kept testing and fixing itself from minute 10. With 30 more minutes, only sched_runtime still failed.
+
+Agents ran in the background even when asked not to. Probes showed that a PreToolUse hook in the skill's frontmatter can rewrite every Agent call to the foreground under `claude -p`, and that blocking the final answer in a Stop hook makes the model busy-wait.
+
+## Draft 8: delegation by what fits a short brief
+
+An agent gets a job only when its input and output fit a short brief and it needs none of what the main agent learned about the design: claim checks, studies of a mechanism at given versions, test runs that report, and review. Design, diagnosis and fixes stay with the main agent, which keeps working while agents run. The reference behaviour is measured early and each part is tested as it builds. The hooks keep agents in the foreground. kt-vm runs -b binaries by name, copies host files a command names, and handles interpreters and kernels without a block driver.
+
+scx, with a 90-minute limit, finished in 58 minutes for $6.60. The main context reread 22.1M tokens against about 38M for drafts 4 and 7, and the run polled twice. It failed only sched_runtime, which drafts 3 and 4 got right, and it said so. It stopped on its own time budget with 32 minutes left.
+
+## Draft 9: candidate for v0.3.0
+
+The time budget is gone. The agent keeps to a limit the user gives; without one, it keeps working while fixes make progress on what was asked, and stops after three rounds that don't converge. It is not yet run. It will be judged on three validation cases from areas outside BPF, which no draft was tuned on.
