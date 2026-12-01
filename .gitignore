@@ -5,3 +5,4 @@
 /evals/cases/lsm-file-path/vmlinux.h
 /evals/cases/lsm-file-path/paths.bpf.o
 /evals/cases/lsm-file-path/load-test
+/HANDOFF.md
