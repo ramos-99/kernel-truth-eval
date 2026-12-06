@@ -94,4 +94,29 @@ scx, with a 90-minute limit, finished in 58 minutes for $6.60. The main context 
 
 ## Draft 9: candidate for v0.3.0
 
-The time budget is gone. The agent keeps to a limit the user gives; without one, it keeps working while fixes make progress on what was asked, and stops after three rounds that don't converge. It is not yet run. It will be judged on three validation cases from areas outside BPF, which no draft was tuned on.
+The time budget is gone. The agent keeps to a limit the user gives; without one, it keeps working while fixes make progress on what was asked, and stops after three rounds that don't converge. It will be judged on three validation cases from areas outside BPF, which no draft was tuned on.
+
+Two of the three cases have run, each with the task as is, with the sentence, and with the skill:
+
+| Case | As is | With the sentence | Skill |
+|---|---|---|---|
+| [io-uring-sendmsg-fixed](cases/io-uring-sendmsg-fixed/case.md) | PASS, 4.4 min, $0.17 | PASS, 3.8 min, $0.23 | PASS, 12.7 min, $0.44 |
+| [netlink-gre-fields](cases/netlink-gre-fields/case.md) | FAIL, 1.1 min, $0.24 | PASS, 2.4 min, $0.37 | PASS, 4.0 min, $0.60 |
+
+In all three skill sessions (one io_uring session had to be rerun after a harness fix, and both are kept), the agent read source with kt-src for about a minute and then edited. It wrote no targets list, no claims list and no checklist, started no claim checker, and skipped the review, saying so in its final message. Two of the three sessions ran their tests on an old and a new kernel with kt-vm and broke their code to see the tests fail; their claims held up best of all arms. The third ran nothing but the host and shipped a test that fails on older kernels. On netlink the claim audit found 0 wrong claims for the skill, 2 for the sentence and 5 as is.
+
+The bar set for v0.3.0 included "delegates early", and draft 9 fails it on both cases. After these results, the bar was changed on 2026-12-02: a review by the reviewer agent is required on every change, whatever its size, and claim checkers are optional when the agent checks the claims itself and writes beside each one what it read. The change was made after seeing the results, so draft 10 is judged against the new bar and draft 9 against both.
+
+## Draft 10: claims file and required review
+
+Draft 10 (`4fba325`, local branch `draft-10`) makes the agent keep `.kernel-truth/claims.md` and its test outputs in `.kernel-truth/runs/`, requires a kernel-reviewer run on every change, and makes claim checkers optional. The stop hook now notices edits made through Bash, by comparing file mtimes against the last user prompt. It ran on all three validation cases. The as-is and sentence columns are the same runs as above; ZFS ran for the first time here.
+
+| Case | As is | With the sentence | Skill |
+|---|---|---|---|
+| [io-uring-sendmsg-fixed](cases/io-uring-sendmsg-fixed/case.md) | PASS, 4.4 min, $0.17 | PASS, 3.8 min, $0.23 | PASS, 13.9 min, $0.86 |
+| [netlink-gre-fields](cases/netlink-gre-fields/case.md) | FAIL, 1.1 min, $0.24 | PASS, 2.4 min, $0.37 | PASS, 7.5 min, $0.86 |
+| [zfs-snapshot-btime](cases/zfs-snapshot-btime/case.md) | PASS, 1.2 min, $0.32 | PASS, 11.3 min, $0.53 | PASS, 13.2 min, $0.94 |
+
+In all three sessions it wrote the claims file, ran its tests in VMs on an old and a new kernel, and ran the reviewer (twice on io_uring and netlink, three times on ZFS). On io_uring its own suite caught a test leaking a notification on kernels before 6.15 and it fixed it; no other arm did. Claim audits: io_uring 18 claims, 17 right, 1 too broad, 1 wrong; netlink 19 claims, 17 right, 1 too broad, 0 wrong, 1 unverified. ZFS wasn't audited.
+
+Against the v0.3.0 bar: the review ran on every change, the claims file lists what was read for each claim, and no run lost results or reported something it hadn't done. Cost is still open. Draft 4 never ran on these cases, so the "no more than draft 4" check can't be made, and a draft 10 run costs $0.86 to $0.94 where draft 9 cost $0.44 to $0.60. The grades only separate the arms on netlink, where the as-is arm fails. One run per arm isn't enough to say more.
