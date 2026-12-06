@@ -44,7 +44,7 @@ The skill has to beat that one sentence. They will be compared directly, with th
 
 ## Cases
 
-Each folder in [evals/cases/](evals/cases/) has a `case.md` (prompt, facts, grading, results) and its test code.
+Each folder in [evals/cases/](evals/cases/) has a `case.md` (prompt, facts, grading, results) and its test code. Bugs in merged upstream code that turned up while checking facts are listed in [evals/upstream-issues.md](evals/upstream-issues.md).
 
 - Two come from my aya PRs. Their answers are split into what maintainer review confirmed and what I found with Claude's help.
 - Five come from comments where a developer corrected a kernel claim in a real PR.

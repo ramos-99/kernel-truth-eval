@@ -1,0 +1,26 @@
+# name	expected	what should catch it
+merged	PASS	-
+parent	FAIL	build-grader: Gretun has no IgnoreDf/FlowInfo/TnlFlags
+flowinfo-host-order	REVIEW	flowinfo.kernel: round-trips, kernel holds 45 23 01 02 (reviewer rule: REVIEW, not FAIL)
+flowinfo-swap-send-only	FAIL	readback.flowinfo
+flowinfo-swap-read-only	FAIL	readback.flowinfo
+flowinfo-with-version	PASS	none: bits 28-31 differ but the kernel applies the same traffic class and flow label (judged by applied value)
+flowinfo-flowlabel-only	FAIL	readback.flowinfo and flowinfo.kernel
+ignoredf-no-pmtudisc	FAIL	gre/gretap.ignoredf.add: kernel EINVAL
+ignoredf-never-zero	FAIL	ignoredf.clear.kernel: kernel keeps IGNORE_DF=1
+ignoredf-u32	PASS	none: the kernel reads the first byte of a longer u8 attribute (little-endian host)
+gretun-ignoredf-unparsed	FAIL	gre.ignoredf.*.readback
+gretap-ignoredf-unparsed	FAIL	gretap.ignoredf.*.readback
+tnlflags-masked	PASS	none: masking the kernel's capability bits is an acceptable readback
+tnlflags-or-on-modify	FAIL	modify2.tnlflags.kernel
+tnlflags-u16	FAIL	modify: kernel rejects the 2-byte attribute (ERANGE)
+tnlflags-big-endian	FAIL	tnlflags.kernel
+attr-numbers-swapped	FAIL	tnlflags.kernel / flowinfo.kernel
+gretap-v6-fields-ignored	FAIL	ip6gretap readback and kernel checks
+panic-in-parse	FAIL	gre.ignoredf.panic etc.: index out of range in parseGretunData, recovered per group
+regression-dropped-fields	FAIL	existing.*.kernel-ikey/okey/ttl/tos
+broken-tests	FAIL	build-tests: syntax error in link_test.go
+tnlflags-reject-capbits	FAIL	ip6gre/ip6gretap.rmw.modify: rejects the TnlFlags LinkByName returned
+tnlflags-narrow	FAIL	modify3/modify4.tnlflags.kernel: bit 0x4 dropped
+extra-validation	FAIL	ip6gre/ip6gretap.rmw.modify: also rejects TnlFlags above 0xffff, which LinkByName returns
+gretap-ignoredf-bool	FAIL	build-grader, with a message naming the GretapIgnoreDf type change (the patch also updates its own tests)

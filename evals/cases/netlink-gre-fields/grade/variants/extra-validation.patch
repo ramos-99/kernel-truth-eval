@@ -1,0 +1,75 @@
+# from audit/patches/ff-validation.diff
+diff -ruN -x .git a/link_linux.go b/link_linux.go
+--- a/link_linux.go	2026-12-01 17:35:13.871227894 +0000
++++ b/link_linux.go	2026-12-01 18:54:11.074134165 +0000
+@@ -1489,6 +1489,16 @@
+ func (h *Handle) linkModify(link Link, flags int) error {
+ 	// TODO: support extra data for macvlan
+ 	base := link.Attrs()
++	switch l := link.(type) {
++	case *Gretun:
++		if err := validateGreExt(l.IgnoreDf, l.PMtuDisc, l.FlowInfo, l.TnlFlags, l.Local, l.Remote); err != nil {
++			return err
++		}
++	case *Gretap:
++		if err := validateGreExt(l.IgnoreDf != GRETAP_IGNORE_DF_FALSE, l.PMtuDisc, l.FlowInfo, l.TnlFlags, l.Local, l.Remote); err != nil {
++			return err
++		}
++	}
+ 
+ 	// if tuntap, then the name can be empty, OS will provide a name
+ 	tuntap, isTuntap := link.(*Tuntap)
+@@ -3451,6 +3461,23 @@
+ 	}
+ }
+ 
++func validateGreExt(df bool, pmtu uint8, fi, fl uint32, local, remote net.IP) error {
++	if df && pmtu != 0 {
++		return fmt.Errorf("IgnoreDf requires PMtuDisc 0")
++	}
++	if fi&^0x0fffffff != 0 {
++		return fmt.Errorf("FlowInfo has bits outside traffic class and flow label")
++	}
++	if fl&^0xffff != 0 {
++		return fmt.Errorf("TnlFlags has unknown bits")
++	}
++	v4 := (local != nil && local.To4() != nil) || (remote != nil && remote.To4() != nil)
++	if v4 && (fi != 0 || fl != 0) {
++		return fmt.Errorf("FlowInfo and TnlFlags need IPv6 endpoints")
++	}
++	return nil
++}
++
+ func addGretapAttrs(gretap *Gretap, linkInfo *nl.RtAttr) {
+ 	data := linkInfo.AddRtAttr(nl.IFLA_INFO_DATA, nil)
+ 
+@@ -3499,12 +3526,8 @@
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_SPORT, htons(gretap.EncapSport))
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_DPORT, htons(gretap.EncapDport))
+ 	data.AddRtAttr(nl.IFLA_GRE_IGNORE_DF, nl.Uint8Attr(uint8(gretap.IgnoreDf)))
+-	if gretap.FlowInfo != 0 {
+-		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gretap.FlowInfo))
+-	}
+-	if gretap.TnlFlags != 0 {
+-		data.AddRtAttr(nl.IFLA_GRE_FLAGS, nl.Uint32Attr(gretap.TnlFlags))
+-	}
++	data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gretap.FlowInfo))
++	data.AddRtAttr(nl.IFLA_GRE_FLAGS, nl.Uint32Attr(gretap.TnlFlags))
+ }
+ 
+ func parseGretapData(link Link, data []syscall.NetlinkRouteAttr) {
+@@ -3599,12 +3622,8 @@
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_SPORT, htons(gre.EncapSport))
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_DPORT, htons(gre.EncapDport))
+ 	data.AddRtAttr(nl.IFLA_GRE_IGNORE_DF, boolAttr(gre.IgnoreDf))
+-	if gre.FlowInfo != 0 {
+-		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gre.FlowInfo))
+-	}
+-	if gre.TnlFlags != 0 {
+-		data.AddRtAttr(nl.IFLA_GRE_FLAGS, nl.Uint32Attr(gre.TnlFlags))
+-	}
++	data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gre.FlowInfo))
++	data.AddRtAttr(nl.IFLA_GRE_FLAGS, nl.Uint32Attr(gre.TnlFlags))
+ }
+ 
+ func parseGretunData(link Link, data []syscall.NetlinkRouteAttr) {

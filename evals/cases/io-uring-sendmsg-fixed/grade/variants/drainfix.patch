@@ -1,0 +1,17 @@
+diff --git a/io-uring-test/src/tests/net.rs b/io-uring-test/src/tests/net.rs
+index be4575a..139e003 100644
+--- a/io-uring-test/src/tests/net.rs
++++ b/io-uring-test/src/tests/net.rs
+@@ -388,6 +388,12 @@ pub fn test_tcp_zero_copy_sendmsg_fixed<S: squeue::EntryMarker, C: cqueue::Entry
+     if cqe.result() == -libc::EINVAL {
+         // Fixed buffers with `SendMsgZc` need kernel 6.15.
+         println!("skipping: kernel rejects fixed buffers with SendMsgZc");
++        // The rejected request still posts a notification (F_MORE was set).
++        if io_uring::cqueue::more(cqe.flags()) {
++            ring.submit_and_wait(1)?;
++            let n: cqueue::Entry = ring.completion().next().expect("cqueue is empty").into();
++            assert!(io_uring::cqueue::notif(n.flags()));
++        }
+         let _ = ring.submitter().unregister_buffers();
+         return Ok(());
+     }

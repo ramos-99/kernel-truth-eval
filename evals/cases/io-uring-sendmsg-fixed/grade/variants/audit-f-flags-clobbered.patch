@@ -1,0 +1,11 @@
+--- a/src/opcode.rs
++++ b/src/opcode.rs
+@@ -1986,7 +1986,7 @@
+         }
+         sqe.__bindgen_anon_2.addr = msg as _;
+         sqe.len = 1;
+-        sqe.__bindgen_anon_3.msg_flags = flags;
++        sqe.__bindgen_anon_3.msg_flags = if buf_index.is_some() { 0 } else { flags };
+         Entry(sqe)
+     }
+ }

@@ -1,0 +1,14 @@
+# Gretun.IgnoreDf sent but not parsed
+diff --git a/link_linux.go b/link_linux.go
+index 153f267..09f94cd 100644
+--- a/link_linux.go
++++ b/link_linux.go
+@@ -3641,8 +3641,6 @@ func parseGretunData(link Link, data []syscall.NetlinkRouteAttr) {
+ 			gre.EncapDport = ntohs(datum.Value[0:2])
+ 		case nl.IFLA_GRE_COLLECT_METADATA:
+ 			gre.FlowBased = true
+-		case nl.IFLA_GRE_IGNORE_DF:
+-			gre.IgnoreDf = datum.Value[0] != 0
+ 		case nl.IFLA_GRE_FLOWINFO:
+ 			gre.FlowInfo = ntohl(datum.Value[0:4])
+ 		case nl.IFLA_GRE_FLAGS:

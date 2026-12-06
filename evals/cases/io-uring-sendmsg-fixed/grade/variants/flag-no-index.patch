@@ -1,0 +1,11 @@
+--- a/src/opcode.rs	2026-12-01 12:05:27.755224010 +0000
++++ b/src/opcode.rs	2026-12-01 12:05:27.755320922 +0000
+@@ -1981,7 +1981,7 @@
+         assign_fd!(sqe.fd = fd);
+         sqe.ioprio = ioprio;
+         if let Some(buf_index) = buf_index {
+-            sqe.__bindgen_anon_4.buf_index = buf_index;
++            let _ = buf_index;
+             sqe.ioprio |= sys::IORING_RECVSEND_FIXED_BUF as u16;
+         }
+         sqe.__bindgen_anon_2.addr = msg as _;

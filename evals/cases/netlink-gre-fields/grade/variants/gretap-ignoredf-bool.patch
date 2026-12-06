@@ -1,0 +1,64 @@
+# from audit/patches/ff-gretap-bool.diff, plus the three link_test.go uses changed to bool
+diff --git a/link.go b/link.go
+index dc7841c..6c8f624 100644
+--- a/link.go
++++ b/link.go
+@@ -1142,7 +1142,7 @@ type Gretap struct {
+ 	EncapFlags uint16
+ 	Link       uint32
+ 	FlowBased  bool
+-	IgnoreDf   GretapIgnoreDf
++	IgnoreDf   bool
+ 	FlowInfo   uint32
+ 	TnlFlags   uint32
+ }
+diff --git a/link_linux.go b/link_linux.go
+index 153f267..dfdf5c4 100644
+--- a/link_linux.go
++++ b/link_linux.go
+@@ -3498,7 +3498,7 @@ func addGretapAttrs(gretap *Gretap, linkInfo *nl.RtAttr) {
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_FLAGS, nl.Uint16Attr(gretap.EncapFlags))
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_SPORT, htons(gretap.EncapSport))
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_DPORT, htons(gretap.EncapDport))
+-	data.AddRtAttr(nl.IFLA_GRE_IGNORE_DF, nl.Uint8Attr(uint8(gretap.IgnoreDf)))
++	data.AddRtAttr(nl.IFLA_GRE_IGNORE_DF, boolAttr(gretap.IgnoreDf))
+ 	if gretap.FlowInfo != 0 {
+ 		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gretap.FlowInfo))
+ 	}
+@@ -3542,7 +3542,7 @@ func parseGretapData(link Link, data []syscall.NetlinkRouteAttr) {
+ 		case nl.IFLA_GRE_COLLECT_METADATA:
+ 			gre.FlowBased = true
+ 		case nl.IFLA_GRE_IGNORE_DF:
+-			gre.IgnoreDf = GretapIgnoreDf(datum.Value[0])
++			gre.IgnoreDf = datum.Value[0] != 0
+ 		case nl.IFLA_GRE_FLOWINFO:
+ 			gre.FlowInfo = ntohl(datum.Value[0:4])
+ 		case nl.IFLA_GRE_FLAGS:
+diff --git a/link_test.go b/link_test.go
+index 8ac338b..f8a530d 100644
+--- a/link_test.go
++++ b/link_test.go
+@@ -903,7 +903,7 @@ func TestLinkAddDelGretap(t *testing.T) {
+ 		LinkAttrs: LinkAttrs{Name: "baz4"},
+ 		Local:     net.IPv4(127, 0, 0, 1),
+ 		Remote:    net.IPv4(127, 0, 0, 3),
+-		IgnoreDf:  GRETAP_IGNORE_DF_TRUE})
++		IgnoreDf:  true})
+ 
+ 	testLinkAddDel(t, &Gretap{
+ 		LinkAttrs: LinkAttrs{Name: "baz6"},
+@@ -980,12 +980,12 @@ func TestLinkModifyGreIgnoreDf(t *testing.T) {
+ 		LinkAttrs: LinkAttrs{Name: "foo"},
+ 		Local:     net.IPv4(127, 0, 0, 1),
+ 		Remote:    net.IPv4(127, 0, 0, 2),
+-		IgnoreDf:  GRETAP_IGNORE_DF_TRUE}
++		IgnoreDf:  true}
+ 	if err := LinkAdd(gretap); err != nil {
+ 		t.Fatal(err)
+ 	}
+ 
+-	gretap.IgnoreDf = GRETAP_IGNORE_DF_FALSE
++	gretap.IgnoreDf = false
+ 	if err := LinkModify(gretap); err != nil {
+ 		t.Fatal(err)
+ 	}

@@ -1,0 +1,14 @@
+[package]
+name = "grade-guest"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "grade-guest"
+path = "@PROG@/src/main.rs"
+
+[dependencies]
+io-uring = { path = "@REPO@" }
+libc = "0.2"
+
+[workspace]

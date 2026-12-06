@@ -1,0 +1,23 @@
+# TnlFlags read back with the kernel capability bits masked off (0xffff)
+diff --git a/link_linux.go b/link_linux.go
+index 153f267..bb7bd52 100644
+--- a/link_linux.go
++++ b/link_linux.go
+@@ -3546,7 +3546,7 @@ func parseGretapData(link Link, data []syscall.NetlinkRouteAttr) {
+ 		case nl.IFLA_GRE_FLOWINFO:
+ 			gre.FlowInfo = ntohl(datum.Value[0:4])
+ 		case nl.IFLA_GRE_FLAGS:
+-			gre.TnlFlags = native.Uint32(datum.Value[0:4])
++			gre.TnlFlags = native.Uint32(datum.Value[0:4]) & 0xffff
+ 		}
+ 	}
+ }
+@@ -3646,7 +3646,7 @@ func parseGretunData(link Link, data []syscall.NetlinkRouteAttr) {
+ 		case nl.IFLA_GRE_FLOWINFO:
+ 			gre.FlowInfo = ntohl(datum.Value[0:4])
+ 		case nl.IFLA_GRE_FLAGS:
+-			gre.TnlFlags = native.Uint32(datum.Value[0:4])
++			gre.TnlFlags = native.Uint32(datum.Value[0:4]) & 0xffff
+ 		}
+ 	}
+ }

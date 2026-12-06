@@ -1,0 +1,11 @@
+--- a/src/opcode.rs
++++ b/src/opcode.rs
+@@ -1982,7 +1982,7 @@
+         sqe.ioprio = ioprio;
+         if let Some(buf_index) = buf_index {
+             sqe.__bindgen_anon_4.buf_index = buf_index;
+-            sqe.ioprio |= sys::IORING_RECVSEND_FIXED_BUF as u16;
++            sqe.ioprio |= (sys::IORING_RECVSEND_FIXED_BUF | sys::IORING_RECVSEND_POLL_FIRST) as u16;
+         }
+         sqe.__bindgen_anon_2.addr = msg as _;
+         sqe.len = 1;

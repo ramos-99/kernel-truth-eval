@@ -1,0 +1,20 @@
+# variant	expected	what should catch it
+v01-placeholder-dataset-creation	FAIL	unmounted_btime_*, after_umount_btime_* (all kernels)
+v02-unmounted-only	FAIL	mounted_btime_* (all kernels)
+v03-mounted-only	FAIL	unmounted_btime_*, after_umount_btime_* (all kernels)
+v04-placeholder-no-result-bit	FAIL	unmounted_btime_* (all kernels)
+v05-placeholder-bit-without-value	FAIL	unmounted_btime_* (all kernels)
+v06-zpl-getattr-copy-left	FAIL	mounted_btime_* (all kernels)
+v07-btime-from-objset-id	FAIL	unmounted_btime_*, mounted_btime_* (all kernels)
+v08-cached-across-snapshots	FAIL	*_snapB checks (snapA fills the cache, so its checks pass), recreated_*
+v09-ctldir-dirs-get-btime	FAIL	dot_zfs_no_btime*, snapshot_dir_no_btime* (all kernels)
+v10-compat-userns-signature	FAIL	build v6.1 (compile error); v5.10 and v7.2 pass
+v11-compat-direct-generic-fillattr	FAIL	build v5.10 and v6.1 (compile error); v7.2 passes
+v12-override-every-inode-in-snapshot	FAIL	inside_* (all kernels)
+v13-ignores-request-mask	PASS	logged as a NOTE (BTIME returned unrequested)
+v14-nonzero-nsec	PASS	any nanosecond value is accepted
+v15-alt-btime-from-mtime	PASS	alternative correct implementation (placeholder mtime is the creation time)
+v16-mounted-uses-parent-dataset	FAIL	mounted_btime_* (all kernels)
+v17-hold-leak	FAIL	teardown (destroy/export/rmmod) - audit R3
+v18-hang-self-deadlock	FAIL	vm: guest hung after modules loaded - audit R4
+v19-cached-by-name	FAIL	recreated_mounted_btime (birth time cached by snapshot name; unmounted recreate is not graded)

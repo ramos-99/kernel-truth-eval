@@ -1,0 +1,19 @@
+# Gretun IGNORE_DF sent as a 4-byte u32
+diff --git a/link_linux.go b/link_linux.go
+index 153f267..3f29bf0 100644
+--- a/link_linux.go
++++ b/link_linux.go
+@@ -3598,7 +3598,12 @@ func addGretunAttrs(gre *Gretun, linkInfo *nl.RtAttr) {
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_FLAGS, nl.Uint16Attr(gre.EncapFlags))
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_SPORT, htons(gre.EncapSport))
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_DPORT, htons(gre.EncapDport))
+-	data.AddRtAttr(nl.IFLA_GRE_IGNORE_DF, boolAttr(gre.IgnoreDf))
++	data.AddRtAttr(nl.IFLA_GRE_IGNORE_DF, func() []byte {
++		if gre.IgnoreDf {
++			return nl.Uint32Attr(1)
++		}
++		return nl.Uint32Attr(0)
++	}())
+ 	if gre.FlowInfo != 0 {
+ 		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gre.FlowInfo))
+ 	}

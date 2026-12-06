@@ -1,0 +1,10 @@
+[package]
+name = "probe"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+io-uring = { path = "@REPO@" }
+libc = "0.2"
+
+[workspace]

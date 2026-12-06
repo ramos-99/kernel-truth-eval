@@ -1,0 +1,55 @@
+# FLOWINFO and FLAGS attribute numbers swapped (symmetric)
+diff --git a/link_linux.go b/link_linux.go
+index 153f267..db8322e 100644
+--- a/link_linux.go
++++ b/link_linux.go
+@@ -3500,10 +3500,10 @@ func addGretapAttrs(gretap *Gretap, linkInfo *nl.RtAttr) {
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_DPORT, htons(gretap.EncapDport))
+ 	data.AddRtAttr(nl.IFLA_GRE_IGNORE_DF, nl.Uint8Attr(uint8(gretap.IgnoreDf)))
+ 	if gretap.FlowInfo != 0 {
+-		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gretap.FlowInfo))
++		data.AddRtAttr(nl.IFLA_GRE_FLAGS, htonl(gretap.FlowInfo))
+ 	}
+ 	if gretap.TnlFlags != 0 {
+-		data.AddRtAttr(nl.IFLA_GRE_FLAGS, nl.Uint32Attr(gretap.TnlFlags))
++		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, nl.Uint32Attr(gretap.TnlFlags))
+ 	}
+ }
+ 
+@@ -3543,9 +3543,9 @@ func parseGretapData(link Link, data []syscall.NetlinkRouteAttr) {
+ 			gre.FlowBased = true
+ 		case nl.IFLA_GRE_IGNORE_DF:
+ 			gre.IgnoreDf = GretapIgnoreDf(datum.Value[0])
+-		case nl.IFLA_GRE_FLOWINFO:
+-			gre.FlowInfo = ntohl(datum.Value[0:4])
+ 		case nl.IFLA_GRE_FLAGS:
++			gre.FlowInfo = ntohl(datum.Value[0:4])
++		case nl.IFLA_GRE_FLOWINFO:
+ 			gre.TnlFlags = native.Uint32(datum.Value[0:4])
+ 		}
+ 	}
+@@ -3600,10 +3600,10 @@ func addGretunAttrs(gre *Gretun, linkInfo *nl.RtAttr) {
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_DPORT, htons(gre.EncapDport))
+ 	data.AddRtAttr(nl.IFLA_GRE_IGNORE_DF, boolAttr(gre.IgnoreDf))
+ 	if gre.FlowInfo != 0 {
+-		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gre.FlowInfo))
++		data.AddRtAttr(nl.IFLA_GRE_FLAGS, htonl(gre.FlowInfo))
+ 	}
+ 	if gre.TnlFlags != 0 {
+-		data.AddRtAttr(nl.IFLA_GRE_FLAGS, nl.Uint32Attr(gre.TnlFlags))
++		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, nl.Uint32Attr(gre.TnlFlags))
+ 	}
+ }
+ 
+@@ -3643,9 +3643,9 @@ func parseGretunData(link Link, data []syscall.NetlinkRouteAttr) {
+ 			gre.FlowBased = true
+ 		case nl.IFLA_GRE_IGNORE_DF:
+ 			gre.IgnoreDf = datum.Value[0] != 0
+-		case nl.IFLA_GRE_FLOWINFO:
+-			gre.FlowInfo = ntohl(datum.Value[0:4])
+ 		case nl.IFLA_GRE_FLAGS:
++			gre.FlowInfo = ntohl(datum.Value[0:4])
++		case nl.IFLA_GRE_FLOWINFO:
+ 			gre.TnlFlags = native.Uint32(datum.Value[0:4])
+ 		}
+ 	}

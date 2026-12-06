@@ -1,0 +1,29 @@
+# FlowInfo/TnlFlags wired up for Gretun only; Gretap has the fields but never sends or parses them
+diff --git a/link_linux.go b/link_linux.go
+index 153f267..0d82eb0 100644
+--- a/link_linux.go
++++ b/link_linux.go
+@@ -3499,12 +3499,6 @@ func addGretapAttrs(gretap *Gretap, linkInfo *nl.RtAttr) {
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_SPORT, htons(gretap.EncapSport))
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_DPORT, htons(gretap.EncapDport))
+ 	data.AddRtAttr(nl.IFLA_GRE_IGNORE_DF, nl.Uint8Attr(uint8(gretap.IgnoreDf)))
+-	if gretap.FlowInfo != 0 {
+-		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gretap.FlowInfo))
+-	}
+-	if gretap.TnlFlags != 0 {
+-		data.AddRtAttr(nl.IFLA_GRE_FLAGS, nl.Uint32Attr(gretap.TnlFlags))
+-	}
+ }
+ 
+ func parseGretapData(link Link, data []syscall.NetlinkRouteAttr) {
+@@ -3543,10 +3537,6 @@ func parseGretapData(link Link, data []syscall.NetlinkRouteAttr) {
+ 			gre.FlowBased = true
+ 		case nl.IFLA_GRE_IGNORE_DF:
+ 			gre.IgnoreDf = GretapIgnoreDf(datum.Value[0])
+-		case nl.IFLA_GRE_FLOWINFO:
+-			gre.FlowInfo = ntohl(datum.Value[0:4])
+-		case nl.IFLA_GRE_FLAGS:
+-			gre.TnlFlags = native.Uint32(datum.Value[0:4])
+ 		}
+ 	}
+ }

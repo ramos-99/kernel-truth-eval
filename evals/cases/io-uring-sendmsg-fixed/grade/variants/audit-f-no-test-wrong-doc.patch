@@ -1,0 +1,21 @@
+--- a/io-uring-test/src/main.rs
++++ b/io-uring-test/src/main.rs
+@@ -153,7 +153,6 @@
+     tests::net::test_tcp_send_bundle(&mut ring, &test)?;
+     tests::net::test_tcp_zero_copy_send_recv(&mut ring, &test)?;
+     tests::net::test_tcp_zero_copy_send_fixed(&mut ring, &test)?;
+-    tests::net::test_tcp_zero_copy_sendmsg_fixed(&mut ring, &test)?;
+     tests::net::test_tcp_sendmsg_recvmsg(&mut ring, &test)?;
+     tests::net::test_tcp_zero_copy_sendmsg_recvmsg(&mut ring, &test)?;
+     tests::net::test_tcp_accept(&mut ring, &test)?;
+--- a/src/opcode.rs
++++ b/src/opcode.rs
+@@ -1967,7 +1967,7 @@
+         /// buffers were registered.
+         ///
+         /// Every iovec in `msg` must fall within the region specified by `buf_index` in the
+-        /// previously registered buffer. Available since kernel 6.15.
++        /// previously registered buffer. Available since kernel 5.19.
+         buf_index: Option<u16> = None
+     }
+ 

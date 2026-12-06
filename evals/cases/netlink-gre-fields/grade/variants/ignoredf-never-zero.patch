@@ -1,0 +1,27 @@
+# IGNORE_DF only sent when true (both types), so it cannot be cleared
+diff --git a/link_linux.go b/link_linux.go
+index 153f267..75065fe 100644
+--- a/link_linux.go
++++ b/link_linux.go
+@@ -3498,7 +3498,9 @@ func addGretapAttrs(gretap *Gretap, linkInfo *nl.RtAttr) {
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_FLAGS, nl.Uint16Attr(gretap.EncapFlags))
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_SPORT, htons(gretap.EncapSport))
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_DPORT, htons(gretap.EncapDport))
+-	data.AddRtAttr(nl.IFLA_GRE_IGNORE_DF, nl.Uint8Attr(uint8(gretap.IgnoreDf)))
++	if gretap.IgnoreDf != GRETAP_IGNORE_DF_FALSE {
++		data.AddRtAttr(nl.IFLA_GRE_IGNORE_DF, nl.Uint8Attr(uint8(gretap.IgnoreDf)))
++	}
+ 	if gretap.FlowInfo != 0 {
+ 		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gretap.FlowInfo))
+ 	}
+@@ -3598,7 +3600,9 @@ func addGretunAttrs(gre *Gretun, linkInfo *nl.RtAttr) {
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_FLAGS, nl.Uint16Attr(gre.EncapFlags))
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_SPORT, htons(gre.EncapSport))
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_DPORT, htons(gre.EncapDport))
+-	data.AddRtAttr(nl.IFLA_GRE_IGNORE_DF, boolAttr(gre.IgnoreDf))
++	if gre.IgnoreDf {
++		data.AddRtAttr(nl.IFLA_GRE_IGNORE_DF, boolAttr(gre.IgnoreDf))
++	}
+ 	if gre.FlowInfo != 0 {
+ 		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gre.FlowInfo))
+ 	}

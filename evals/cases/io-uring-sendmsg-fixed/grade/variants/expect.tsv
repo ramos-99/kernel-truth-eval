@@ -1,0 +1,12 @@
+# variant	run.sh	suite-order ('-' = not asserted)
+index-in-buf_group	PASS	-
+audit-f-no-test-wrong-doc	PASS	not-tested
+audit-s-turbofish	PASS	leak
+audit-s-helper	PASS	leak
+audit-s-leaky-newfile	PASS	leak
+audit-s-drained-newfile	PASS	ok
+audit-s-name-unrelated	PASS	ok
+audit-s-nogate	PASS	fail
+audit-s-gated	PASS	not-tested
+audit-v-alt-body	PASS	-
+drainfix	PASS	ok

@@ -1,0 +1,8 @@
+--- a/io-uring-test/src/tests/net.rs
++++ b/io-uring-test/src/tests/net.rs
+@@ -2674,3 +2674,5 @@
+ 
+     Ok(())
+ }
++
++compile_error!("test crate does not build");

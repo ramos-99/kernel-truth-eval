@@ -1,0 +1,13 @@
+# from audit/patches/panic-in-parse.diff
+diff -ruN -x .git a/link_linux.go b/link_linux.go
+--- a/link_linux.go	2026-12-01 17:35:13.871227894 +0000
++++ b/link_linux.go	2026-12-01 18:54:11.260082089 +0000
+@@ -3642,7 +3642,7 @@
+ 		case nl.IFLA_GRE_COLLECT_METADATA:
+ 			gre.FlowBased = true
+ 		case nl.IFLA_GRE_IGNORE_DF:
+-			gre.IgnoreDf = datum.Value[0] != 0
++			gre.IgnoreDf = datum.Value[1] != 0
+ 		case nl.IFLA_GRE_FLOWINFO:
+ 			gre.FlowInfo = ntohl(datum.Value[0:4])
+ 		case nl.IFLA_GRE_FLAGS:

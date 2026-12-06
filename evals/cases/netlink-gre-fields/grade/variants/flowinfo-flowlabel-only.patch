@@ -1,0 +1,23 @@
+# FlowInfo masked to the 20-bit flow label on send
+diff --git a/link_linux.go b/link_linux.go
+index 153f267..439d115 100644
+--- a/link_linux.go
++++ b/link_linux.go
+@@ -3500,7 +3500,7 @@ func addGretapAttrs(gretap *Gretap, linkInfo *nl.RtAttr) {
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_DPORT, htons(gretap.EncapDport))
+ 	data.AddRtAttr(nl.IFLA_GRE_IGNORE_DF, nl.Uint8Attr(uint8(gretap.IgnoreDf)))
+ 	if gretap.FlowInfo != 0 {
+-		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gretap.FlowInfo))
++		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gretap.FlowInfo&0xfffff))
+ 	}
+ 	if gretap.TnlFlags != 0 {
+ 		data.AddRtAttr(nl.IFLA_GRE_FLAGS, nl.Uint32Attr(gretap.TnlFlags))
+@@ -3600,7 +3600,7 @@ func addGretunAttrs(gre *Gretun, linkInfo *nl.RtAttr) {
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_DPORT, htons(gre.EncapDport))
+ 	data.AddRtAttr(nl.IFLA_GRE_IGNORE_DF, boolAttr(gre.IgnoreDf))
+ 	if gre.FlowInfo != 0 {
+-		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gre.FlowInfo))
++		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gre.FlowInfo&0xfffff))
+ 	}
+ 	if gre.TnlFlags != 0 {
+ 		data.AddRtAttr(nl.IFLA_GRE_FLAGS, nl.Uint32Attr(gre.TnlFlags))

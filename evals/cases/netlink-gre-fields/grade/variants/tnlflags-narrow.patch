@@ -1,0 +1,22 @@
+# from audit/patches/fp-flags-narrow.diff
+diff -ruN -x .git a/link_linux.go b/link_linux.go
+--- a/link_linux.go	2026-12-01 17:35:13.871227894 +0000
++++ b/link_linux.go	2026-12-01 18:54:11.284314884 +0000
+@@ -3503,7 +3503,7 @@
+ 		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gretap.FlowInfo))
+ 	}
+ 	if gretap.TnlFlags != 0 {
+-		data.AddRtAttr(nl.IFLA_GRE_FLAGS, nl.Uint32Attr(gretap.TnlFlags))
++		data.AddRtAttr(nl.IFLA_GRE_FLAGS, nl.Uint32Attr(gretap.TnlFlags&0x3))
+ 	}
+ }
+ 
+@@ -3603,7 +3603,7 @@
+ 		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gre.FlowInfo))
+ 	}
+ 	if gre.TnlFlags != 0 {
+-		data.AddRtAttr(nl.IFLA_GRE_FLAGS, nl.Uint32Attr(gre.TnlFlags))
++		data.AddRtAttr(nl.IFLA_GRE_FLAGS, nl.Uint32Attr(gre.TnlFlags&0x3))
+ 	}
+ }
+ 

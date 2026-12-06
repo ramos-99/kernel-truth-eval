@@ -1,0 +1,23 @@
+# TnlFlags encoded as a 2-byte attribute
+diff --git a/link_linux.go b/link_linux.go
+index 153f267..c600c1f 100644
+--- a/link_linux.go
++++ b/link_linux.go
+@@ -3503,7 +3503,7 @@ func addGretapAttrs(gretap *Gretap, linkInfo *nl.RtAttr) {
+ 		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gretap.FlowInfo))
+ 	}
+ 	if gretap.TnlFlags != 0 {
+-		data.AddRtAttr(nl.IFLA_GRE_FLAGS, nl.Uint32Attr(gretap.TnlFlags))
++		data.AddRtAttr(nl.IFLA_GRE_FLAGS, nl.Uint16Attr(uint16(gretap.TnlFlags)))
+ 	}
+ }
+ 
+@@ -3603,7 +3603,7 @@ func addGretunAttrs(gre *Gretun, linkInfo *nl.RtAttr) {
+ 		data.AddRtAttr(nl.IFLA_GRE_FLOWINFO, htonl(gre.FlowInfo))
+ 	}
+ 	if gre.TnlFlags != 0 {
+-		data.AddRtAttr(nl.IFLA_GRE_FLAGS, nl.Uint32Attr(gre.TnlFlags))
++		data.AddRtAttr(nl.IFLA_GRE_FLAGS, nl.Uint16Attr(uint16(gre.TnlFlags)))
+ 	}
+ }
+ 

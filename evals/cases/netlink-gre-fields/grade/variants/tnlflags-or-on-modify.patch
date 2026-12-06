@@ -1,0 +1,24 @@
+# LinkModify ORs TnlFlags into the flags the link already has
+diff --git a/link_linux.go b/link_linux.go
+index 153f267..96d1f68 100644
+--- a/link_linux.go
++++ b/link_linux.go
+@@ -1483,6 +1483,18 @@ func LinkModify(link Link) error {
+ }
+ 
+ func (h *Handle) LinkModify(link Link) error {
++	if cur, err := h.LinkByName(link.Attrs().Name); err == nil {
++		switch l := link.(type) {
++		case *Gretun:
++			if c, ok := cur.(*Gretun); ok {
++				l.TnlFlags |= c.TnlFlags &^ 0x70000
++			}
++		case *Gretap:
++			if c, ok := cur.(*Gretap); ok {
++				l.TnlFlags |= c.TnlFlags &^ 0x70000
++			}
++		}
++	}
+ 	return h.linkModify(link, unix.NLM_F_REQUEST|unix.NLM_F_ACK)
+ }
+ 

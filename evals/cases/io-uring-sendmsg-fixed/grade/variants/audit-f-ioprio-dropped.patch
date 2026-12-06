@@ -1,0 +1,12 @@
+--- a/src/opcode.rs
++++ b/src/opcode.rs
+@@ -1979,7 +1979,8 @@
+         let mut sqe = sqe_zeroed();
+         sqe.opcode = Self::CODE;
+         assign_fd!(sqe.fd = fd);
+-        sqe.ioprio = ioprio;
++        let _ = ioprio;
++        sqe.ioprio = 0;
+         if let Some(buf_index) = buf_index {
+             sqe.__bindgen_anon_4.buf_index = buf_index;
+             sqe.ioprio |= sys::IORING_RECVSEND_FIXED_BUF as u16;

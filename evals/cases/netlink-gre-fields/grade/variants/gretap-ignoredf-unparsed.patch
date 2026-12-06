@@ -1,0 +1,14 @@
+# Gretap.IgnoreDf not parsed (the parent behaviour), Gretun done
+diff --git a/link_linux.go b/link_linux.go
+index 153f267..2733270 100644
+--- a/link_linux.go
++++ b/link_linux.go
+@@ -3541,8 +3541,6 @@ func parseGretapData(link Link, data []syscall.NetlinkRouteAttr) {
+ 			gre.EncapFlags = native.Uint16(datum.Value[0:2])
+ 		case nl.IFLA_GRE_COLLECT_METADATA:
+ 			gre.FlowBased = true
+-		case nl.IFLA_GRE_IGNORE_DF:
+-			gre.IgnoreDf = GretapIgnoreDf(datum.Value[0])
+ 		case nl.IFLA_GRE_FLOWINFO:
+ 			gre.FlowInfo = ntohl(datum.Value[0:4])
+ 		case nl.IFLA_GRE_FLAGS:

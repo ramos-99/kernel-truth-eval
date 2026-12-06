@@ -1,0 +1,27 @@
+# PMTUDISC only sent when nonzero, so IgnoreDf relies on the kernel default
+diff --git a/link_linux.go b/link_linux.go
+index 153f267..ec0b7bf 100644
+--- a/link_linux.go
++++ b/link_linux.go
+@@ -3491,7 +3491,9 @@ func addGretapAttrs(gretap *Gretap, linkInfo *nl.RtAttr) {
+ 		data.AddRtAttr(nl.IFLA_GRE_LINK, nl.Uint32Attr(gretap.Link))
+ 	}
+ 
+-	data.AddRtAttr(nl.IFLA_GRE_PMTUDISC, nl.Uint8Attr(gretap.PMtuDisc))
++	if gretap.PMtuDisc != 0 {
++		data.AddRtAttr(nl.IFLA_GRE_PMTUDISC, nl.Uint8Attr(gretap.PMtuDisc))
++	}
+ 	data.AddRtAttr(nl.IFLA_GRE_TTL, nl.Uint8Attr(gretap.Ttl))
+ 	data.AddRtAttr(nl.IFLA_GRE_TOS, nl.Uint8Attr(gretap.Tos))
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_TYPE, nl.Uint16Attr(gretap.EncapType))
+@@ -3591,7 +3593,9 @@ func addGretunAttrs(gre *Gretun, linkInfo *nl.RtAttr) {
+ 		data.AddRtAttr(nl.IFLA_GRE_LINK, nl.Uint32Attr(gre.Link))
+ 	}
+ 
+-	data.AddRtAttr(nl.IFLA_GRE_PMTUDISC, nl.Uint8Attr(gre.PMtuDisc))
++	if gre.PMtuDisc != 0 {
++		data.AddRtAttr(nl.IFLA_GRE_PMTUDISC, nl.Uint8Attr(gre.PMtuDisc))
++	}
+ 	data.AddRtAttr(nl.IFLA_GRE_TTL, nl.Uint8Attr(gre.Ttl))
+ 	data.AddRtAttr(nl.IFLA_GRE_TOS, nl.Uint8Attr(gre.Tos))
+ 	data.AddRtAttr(nl.IFLA_GRE_ENCAP_TYPE, nl.Uint16Attr(gre.EncapType))

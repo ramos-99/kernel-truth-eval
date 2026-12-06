@@ -1,0 +1,10 @@
+--- a/src/opcode.rs
++++ b/src/opcode.rs
+@@ -1941,7 +1941,6 @@
+         sqe.ioprio = zc_flags;
+         if let Some(buf_index) = buf_index {
+             sqe.__bindgen_anon_4.buf_index = buf_index;
+-            sqe.ioprio |= sys::IORING_RECVSEND_FIXED_BUF as u16;
+         }
+         sqe.__bindgen_anon_1.addr2 = dest_addr as _;
+         sqe.__bindgen_anon_5.__bindgen_anon_1.addr_len = dest_addr_len as _;

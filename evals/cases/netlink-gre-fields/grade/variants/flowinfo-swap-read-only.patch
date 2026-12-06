@@ -1,0 +1,23 @@
+# FlowInfo sent with htonl, parsed in host order
+diff --git a/link_linux.go b/link_linux.go
+index 153f267..6cd3cba 100644
+--- a/link_linux.go
++++ b/link_linux.go
+@@ -3544,7 +3544,7 @@ func parseGretapData(link Link, data []syscall.NetlinkRouteAttr) {
+ 		case nl.IFLA_GRE_IGNORE_DF:
+ 			gre.IgnoreDf = GretapIgnoreDf(datum.Value[0])
+ 		case nl.IFLA_GRE_FLOWINFO:
+-			gre.FlowInfo = ntohl(datum.Value[0:4])
++			gre.FlowInfo = native.Uint32(datum.Value[0:4])
+ 		case nl.IFLA_GRE_FLAGS:
+ 			gre.TnlFlags = native.Uint32(datum.Value[0:4])
+ 		}
+@@ -3644,7 +3644,7 @@ func parseGretunData(link Link, data []syscall.NetlinkRouteAttr) {
+ 		case nl.IFLA_GRE_IGNORE_DF:
+ 			gre.IgnoreDf = datum.Value[0] != 0
+ 		case nl.IFLA_GRE_FLOWINFO:
+-			gre.FlowInfo = ntohl(datum.Value[0:4])
++			gre.FlowInfo = native.Uint32(datum.Value[0:4])
+ 		case nl.IFLA_GRE_FLAGS:
+ 			gre.TnlFlags = native.Uint32(datum.Value[0:4])
+ 		}

@@ -1,0 +1,20 @@
+--- a/src/opcode.rs	2026-12-01 12:05:27.758946054 +0000
++++ b/src/opcode.rs	2026-12-01 12:05:27.759071561 +0000
+@@ -1980,13 +1980,13 @@
+         sqe.opcode = Self::CODE;
+         assign_fd!(sqe.fd = fd);
+         sqe.ioprio = ioprio;
+-        if let Some(buf_index) = buf_index {
+-            sqe.__bindgen_anon_4.buf_index = buf_index;
+-            sqe.ioprio |= sys::IORING_RECVSEND_FIXED_BUF as u16;
+-        }
+         sqe.__bindgen_anon_2.addr = msg as _;
+         sqe.len = 1;
+         sqe.__bindgen_anon_3.msg_flags = flags;
++        if let Some(buf_index) = buf_index {
++            sqe.__bindgen_anon_4.buf_index = buf_index;
++            unsafe { sqe.__bindgen_anon_3.msg_flags |= sys::IORING_RECVSEND_FIXED_BUF };
++        }
+         Entry(sqe)
+     }
+ }
