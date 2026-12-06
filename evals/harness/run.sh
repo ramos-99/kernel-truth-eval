@@ -14,7 +14,12 @@
 #   TAG            suffix for the run directory name, e.g. a draft number
 #   RUN_MIN        time limit in minutes (60)
 #   KT_HIDE        more directories to hide, space separated ($HOME/dev if it exists)
+#   KT_CLAUDE_CONFIG  Claude Code config dir for the run ($HOME/.claude)
 #   CLAUDE_CMD     command to run instead of claude (for a dry run: true)
+#
+# The session starts without any CLAUDE*, VSCODE* or MCP_* variables from the
+# calling environment, so a run started from inside another Claude Code session
+# doesn't inherit its account, messaging socket, effort or entrypoint.
 set -e
 case=$1 arm=$2
 R=$(cd "$(dirname "$0")/../.." && pwd)
@@ -59,21 +64,32 @@ elif [ "$arm" = skill ]; then
 Use the kernel-truth skill."
 fi
 printf '%s\n' "$prompt" > "$dir/prompt.txt"
-proj=$HOME/.claude/projects/$(printf %s "$dir/repo" | tr -c "A-Za-z0-9" -)
+C=${KT_CLAUDE_CONFIG:-$HOME/.claude}
+proj=$C/projects/$(printf %s "$dir/repo" | tr -c "A-Za-z0-9" -)
 mkdir -p "$proj"
 hide=
 for d in $KT_HIDE; do [ -d "$d" ] && hide="$hide --tmpfs $d"; done
+# The skill's kernel cache (source trees, kernels, VM images) left by earlier
+# runs: every arm starts without it, so no arm reads another run's downloads.
+kc=${XDG_CACHE_HOME:-$HOME/.cache}/kernel-truth
+[ -d "$kc" ] && hide="$hide --tmpfs $kc"
+# every Claude Code config dir's projects (transcripts of other sessions)
+for d in "$HOME"/.claude*/projects; do [ -d "$d" ] && [ "$d" != "$C/projects" ] && hide="$hide --tmpfs $d"; done
+unset_env=
+for v in $(env | sed -n 's/^\(CLAUDE[A-Za-z0-9_]*\|VSCODE[A-Za-z0-9_]*\|MCP_[A-Za-z0-9_]*\)=.*/\1/p'); do unset_env="$unset_env -u $v"; done
+tools="Bash Read Grep Glob Write Edit WebFetch WebSearch Agent"
+[ "$arm" != skill ] || tools="$tools Skill"
 set +e
 # shellcheck disable=SC2086
 timeout $((${RUN_MIN:-60} * 60)) bwrap --dev-bind / / \
 	--tmpfs "$R" --tmpfs "$S" --tmpfs "$K" $hide \
 	--tmpfs "/tmp/claude-$(id -u)" \
-	--tmpfs "$HOME/.claude/projects" --bind "$proj" "$proj" \
+	--tmpfs "$C/projects" --bind "$proj" "$proj" \
 	--bind "$dir/repo" "$dir/repo" \
 	--chdir "$dir/repo" \
-	${CLAUDE_CMD:-claude} -p "$prompt" --model claude-sonnet-5-5 --effort medium \
+	env $unset_env CLAUDE_CONFIG_DIR="$C" ${CLAUDE_CMD:-claude} -p "$prompt" --model claude-sonnet-5-5 --effort medium \
 	--setting-sources project --output-format json \
-	--allowedTools Bash Read Grep Glob Write Edit WebFetch WebSearch Agent \
+	--allowedTools $tools \
 	> "$dir/out.json" 2> "$dir/err.txt" </dev/null
 rc=$?
 [ "$arm" != skill ] || mv "$dir/repo/.claude" "$dir/claude-dir-after-run"
