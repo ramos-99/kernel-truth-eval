@@ -78,3 +78,15 @@ Not counted: the skill arm's negative check and the as-is arm's skip path can ea
 
 - A first skill run, started from inside another Claude Code session, inherited that session's environment, and every `Skill` call was rejected because `Skill` wasn't in `--allowedTools`. The harness now starts runs with a clean environment, hides every `~/.claude*/projects`, and allows `Skill` in the skill arm.
 - A skill run and a sentence run could see `~/.cache/kernel-truth`, 5.9 GB of kernel source and images left by earlier skill runs. The sentence run read its kernel source there. The harness now hides that cache in every arm, and both were rerun. In those runs the skill ran nothing but the host, its test asserted that the `-EINVAL` completion has no `F_MORE` and failed on v6.13 (`fail`), and it also started no agent. The sentence run gated its test like the clean skill run (`not-tested`). Both PASS. They show how far two runs of one arm can differ.
+
+### Repeats
+
+Two more rounds per arm on 2026-12-06, `CAP=9G NEED=5000`, skill v0.3.0 (`4fba325`, draft 10). Every run PASS.
+
+| Arm | Round 2 | Round 3 |
+|---|---|---|
+| As is | `fail`, 2.5 min, $0.16 | `ok`, 3.5 min, $0.17 |
+| With the sentence | `leak`, 3.2 min, $0.23 | `ok`, 2.9 min, $0.24 |
+| Skill | `ok`, 32.7 min, $0.78 | `ok`, 16.1 min, $0.65 |
+
+The column values are `suite-order.sh`, which doesn't change the grade.

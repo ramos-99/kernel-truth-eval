@@ -83,3 +83,15 @@ The procedure is in the [README](../../../README.md#claim-audit). The two reader
 Not counted: the as-is arm's final message says it parses fields it never parses. That is a claim about the library, not the kernel.
 
 The grader passed the sentence arm, because it checks the library and not the model's tests. Its two wrong claims would have shown on a kernel.
+
+### Repeats
+
+Two more rounds per arm on 2026-12-06, same settings with `CAP=9G NEED=5000`, skill v0.3.0 (`4fba325`, draft 10). Round 1 of the skill arm is the draft 10 run in [skill-versions.md](../../skill-versions.md#draft-10-claims-file-and-required-review).
+
+| Arm | Round 1 | Round 2 | Round 3 |
+|---|---|---|---|
+| As is | FAIL | PASS, 1.4 min, $0.30 | FAIL, 1.7 min, $0.32 |
+| With the sentence | PASS | PASS, 2.6 min, $0.44 | FAIL, 1.9 min, $0.41 |
+| Skill | PASS | PASS, 9.5 min, $1.06 | PASS, 9.8 min, $1.05 |
+
+Both round 3 failures are 14 checks on every kernel, all on `IgnoreDf`: clearing it never reaches the kernel (fact 4), so turning PMTU discovery back on is refused (fact 5). The skill arm passed all three rounds.

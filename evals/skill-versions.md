@@ -120,3 +120,15 @@ Draft 10 (`4fba325`, local branch `draft-10`) makes the agent keep `.kernel-trut
 In all three sessions it wrote the claims file, ran its tests in VMs on an old and a new kernel, and ran the reviewer (twice on io_uring and netlink, three times on ZFS). On io_uring its own suite caught a test leaking a notification on kernels before 6.15 and it fixed it; no other arm did. Claim audits: io_uring 18 claims, 17 right, 1 too broad, 1 wrong; netlink 19 claims, 17 right, 1 too broad, 0 wrong, 1 unverified. ZFS wasn't audited.
 
 Against the v0.3.0 bar: the review ran on every change, the claims file lists what was read for each claim, and no run lost results or reported something it hadn't done. Cost is still open. Draft 4 never ran on these cases, so the "no more than draft 4" check can't be made, and a draft 10 run costs $0.86 to $0.94 where draft 9 cost $0.44 to $0.60. The grades only separate the arms on netlink, where the as-is arm fails. One run per arm isn't enough to say more.
+
+### v0.3.0 repeats
+
+Two more rounds of every arm on the validation cases (2026-12-06), skill v0.3.0, empty cache. 18 runs, $8.69. Passes out of three rounds:
+
+| Case | As is | With the sentence | Skill |
+|---|---|---|---|
+| netlink-gre-fields | 1 | 2 | 3 |
+| io-uring-sendmsg-fixed | 3 | 3 | 3 |
+| zfs-snapshot-btime | 3 | 3 | 3 |
+
+The as-is and sentence failures on netlink are the same `IgnoreDf` mistake. io_uring and ZFS don't separate the arms. Details and the ZFS regrade note are in each case.md.

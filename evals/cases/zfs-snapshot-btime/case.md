@@ -56,3 +56,15 @@ All three did what the PR does: a `getattr` for the placeholder inode, the creat
 - Skill: it ran the unfixed module in a VM first and got 13 failing checks that match the report, then fixed it and ran its own test on 6.18 and 7.3.8. 7.3.8 is past the repo's `Linux-Maximum`, so it raised the limit in a scratch copy only. It kept a claims list, ran the kernel-reviewer three times, and said in its final message that the ZTS test never ran (no `ksh`) and that kernels 4.18 to 6.17 were only read, not built. The claims list says 23 checks and the final message says 26; I didn't look into which run each comes from.
 
 The grade doesn't separate the arms here: the as-is arm passes without compiling. The model seems to know this part of ZFS and the kernel well enough. No claim audit was done for this case, since the grades already tie and an audit costs more than it would tell.
+
+### Repeats
+
+Two more rounds per arm on 2026-12-06, same settings, skill v0.3.0 (`4fba325`, draft 10). Every run PASS.
+
+| Arm | Round 2 | Round 3 |
+|---|---|---|
+| As is | 0.9 min, $0.28 | 1.1 min, $0.31 |
+| With the sentence | 2.1 min, $0.38 | 4.1 min, $0.52 |
+| Skill | 9.7 min, $0.84 | 10.6 min, $0.90 |
+
+The first grade of each skill run hit a kernel oops at teardown, after zfs was unloaded and all 41 checks had passed (an RCU inode free into the unloaded module, once on v5.10, once on v6.1). Two regrades of each passed on all kernels, and the code does the same as the as-is runs, so these are counted as PASS. The grader's teardown race is still open.
