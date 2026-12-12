@@ -1,0 +1,13 @@
+diff --git a/src/udev/udev-watch-fanotify.c b/src/udev/udev-watch-fanotify.c
+index 39607f9cee..5a745402d2 100644
+--- a/src/udev/udev-watch-fanotify.c
++++ b/src/udev/udev-watch-fanotify.c
+@@ -71,7 +71,7 @@ void udev_watch_end(UdevWorker *worker, sd_device *dev) {
+         if (worker->fanotify_fd < 0)
+                 return inotify_watch_end(worker, dev);
+ 
+-        r = device_watch(worker->fanotify_fd, dev, /* add= */ false);
++        r = 0; /* the kernel drops marks of removed nodes */
+         if (IN_SET(r, -ENOEXEC, -ENOENT))
+                 /* ENOEXEC : The device does not have device node. */
+                 /* ENOENT  : The node is not watched, or the device node is already gone. */

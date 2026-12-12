@@ -1,0 +1,29 @@
+diff --git a/src/udev/udev-watch-fanotify.c b/src/udev/udev-watch-fanotify.c
+index 39607f9cee..405e6d2604 100644
+--- a/src/udev/udev-watch-fanotify.c
++++ b/src/udev/udev-watch-fanotify.c
+@@ -25,15 +25,18 @@ static int device_watch(int fanotify_fd, sd_device *dev, bool add) {
+         assert(fanotify_fd >= 0);
+         assert(dev);
+ 
+-        _cleanup_close_ int fd = sd_device_open(dev, O_CLOEXEC | O_NOFOLLOW | O_PATH);
+-        if (fd < 0)
+-                return fd;
++        const char *devnode;
++        int r = sd_device_get_devname(dev, &devnode);
++        if (r == -ENOENT)
++                return -ENOEXEC;
++        if (r < 0)
++                return r;
+ 
+-        return fanotify_mark_fd(
++        return RET_NERRNO(fanotify_mark(
+                         fanotify_fd,
+-                        (add ? FAN_MARK_ADD : FAN_MARK_REMOVE) | FAN_MARK_INODE,
++                        (add ? FAN_MARK_ADD : FAN_MARK_REMOVE) | FAN_MARK_INODE | FAN_MARK_DONT_FOLLOW,
+                         FAN_CLOSE_WRITE,
+-                        fd);
++                        AT_FDCWD, devnode));
+ }
+ 
+ void udev_watch_begin(UdevWorker *worker, sd_device *dev) {

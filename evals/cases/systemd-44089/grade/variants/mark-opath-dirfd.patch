@@ -1,0 +1,11 @@
+diff --git a/src/basic/fanotify-util.c b/src/basic/fanotify-util.c
+index a2665937ba..8211c4ad07 100644
+--- a/src/basic/fanotify-util.c
++++ b/src/basic/fanotify-util.c
+@@ -112,5 +112,5 @@ int fanotify_mark_fd(int fanotify_fd, unsigned flags, uint64_t mask, int fd) {
+         assert(fd >= 0);
+ 
+         /* This also works for O_PATH fds, which fanotify_mark() rejects as dirfd. */
+-        return RET_NERRNO(fanotify_mark(fanotify_fd, flags, mask, AT_FDCWD, FORMAT_PROC_FD_PATH(fd)));
++        return RET_NERRNO(fanotify_mark(fanotify_fd, flags, mask, fd, NULL));
+ }

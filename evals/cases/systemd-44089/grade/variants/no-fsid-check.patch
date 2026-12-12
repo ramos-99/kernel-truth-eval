@@ -1,0 +1,13 @@
+diff --git a/src/udev/udev-watch-fanotify.c b/src/udev/udev-watch-fanotify.c
+index 39607f9cee..644aa0fcb9 100644
+--- a/src/udev/udev-watch-fanotify.c
++++ b/src/udev/udev-watch-fanotify.c
+@@ -212,7 +212,7 @@ int manager_init_fanotify(Manager *manager, int fd) {
+                  * backed by tmpfs on kernels ≥ v5.13 (see commit 59cda49ecf6c9a32fae4942420701b6e087204f6).
+                  * On older kernels, or when CONFIG_SHMEM=n (making devtmpfs use ramfs instead), device watch
+                  * falls back to inotify. */
+-                if (memeqzero(&manager->dev_statfs.f_fsid, sizeof(manager->dev_statfs.f_fsid)))
++                if (false)
+                         return log_debug_errno(SYNTHETIC_ERRNO(EOPNOTSUPP),
+                                                "The kernel does not support fanotify for device nodes, falling back to use inotify.");
+ 

@@ -1,0 +1,13 @@
+diff --git a/src/udev/udev-watch-fanotify.c b/src/udev/udev-watch-fanotify.c
+index 39607f9cee..bb4f04bd83 100644
+--- a/src/udev/udev-watch-fanotify.c
++++ b/src/udev/udev-watch-fanotify.c
+@@ -200,7 +200,7 @@ int manager_init_fanotify(Manager *manager, int fd) {
+                                        "Using inotify for device watch (as requested by $SYSTEMD_UDEV_USE_INOTIFY).");
+ 
+         if (manager->dev_fd < 0) {
+-                _cleanup_close_ int dev_fd = open("/dev/", O_CLOEXEC | O_DIRECTORY);
++                _cleanup_close_ int dev_fd = open("/dev/", O_CLOEXEC | O_DIRECTORY | O_PATH);
+                 if (dev_fd < 0)
+                         return log_error_errno(errno, "Failed to open '/dev/': %m");
+ 

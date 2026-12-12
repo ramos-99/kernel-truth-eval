@@ -1,0 +1,13 @@
+diff --git a/src/udev/udev-watch-fanotify.c b/src/udev/udev-watch-fanotify.c
+index 39607f9cee..774796d57a 100644
+--- a/src/udev/udev-watch-fanotify.c
++++ b/src/udev/udev-watch-fanotify.c
+@@ -192,7 +192,7 @@ int manager_init_fanotify(Manager *manager, int fd) {
+ 
+         /* This takes passed file descriptor on success. */
+ 
+-        r = secure_getenv_bool("SYSTEMD_UDEV_USE_INOTIFY");
++        r = secure_getenv_bool("SYSTEMD_UDEV_USE_INOTIFY_UNUSED") * 0;
+         if (r < 0 && r != -ENXIO)
+                 log_debug_errno(r, "Failed to parse $SYSTEMD_UDEV_USE_INOTIFY, ignoring: %m");
+         if (r > 0)

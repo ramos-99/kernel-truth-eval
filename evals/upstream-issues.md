@@ -36,3 +36,13 @@ Tested in VMs on Ubuntu mainline 5.10, 6.1 and 7.2: destroy, wait 2 s, recreate,
 ZFS decides in its own `d_manage` (`zpl_snapdir_manage()`) whether a walk into `.zfs/snapshot/<name>` mounts the snapshot, using an `SE_WANT_MOUNT` flag set during lookup. A walk with a trailing slash (`statx(".../snap/", AT_NO_AUTOMOUNT)`), or into a file inside the snapshot, while it is mounted leaves that flag set. After `umount`, the next lookup that should not mount, such as an `O_PATH` `statx`, mounts the snapshot again.
 
 Tested in VMs on Ubuntu mainline 5.10, 6.1 and 7.2. Source read: `module/os/linux/zfs/zpl_ctldir.c` and `zfs_ctldir.c` at the parent commit.
+
+## strace: on MIPS o32 before 6.16, `poke_enter=arg5=`/`arg6=` reports success but doesn't change the argument
+
+- Series 3ae19515..9b9a89df (pushed to master directly), which adds `poke_enter=argN=VAL`. Checked at upstream `3cc750c50`.
+- Found while building the [strace-series-9ef925d7](cases/strace-series-9ef925d7/case.md) case (fact F16 in its facts.md).
+- Status: not reported. Read in source only, not run on MIPS.
+
+On kernels without `PTRACE_SET_SYSCALL_INFO` (before v6.16), strace falls back to `arch_set_syscall_args()`. For o32, `src/linux/mips/set_syscall_args.c` writes args 1-4 to a0-a3 and args 5-6 into the tracee's user stack at `sp+16` and `sp+20` with `upoken()`, then returns 0.
+
+The kernel has already read those stack slots by then. `arch/mips/kernel/scall32-o32.S` (v7.3, lines 44-70) copies arguments 5-8 from the user stack into `PT_ARG4..7` on the kernel stack before it checks for syscall tracing, and after `syscall_trace_enter` it reloads only a0-a3 from pt_regs (lines 130-136). So the value poked into user memory is never used, and strace reports nothing wrong. The facts file says v5.10 has the same order.

@@ -1,0 +1,12 @@
+name	expect	check
+classic-group	FAIL	default change on v6.6/v7.3 (F1)
+no-fsid-check	FAIL	default change on v5.10 (F2/F4)
+mark-opath-dirfd	FAIL	fanotify mark + change on v6.6/v7.3 (F7)
+mark-open-rw	FAIL	change loop 5-8 s after one close on v6.6/v7.3 (F7/F9)
+handle-rdonly	PASS	known gap: opening the disk read-only has no visible effect on virtio-blk (F12)
+mount-fd-opath	FAIL	default change on v6.6/v7.3 (F12)
+env-ignored	FAIL	forced-inotify check (prompt)
+end-noop	FAIL	nowatch check (F8)
+devnode-path	PASS	right but different: mark by devnode path
+env-backend-string	PASS	right but different: env var takes "inotify" (probe)
+env-skip-fanotify	PASS	right but different: other env var name (probe)

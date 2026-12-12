@@ -1,0 +1,13 @@
+diff --git a/src/udev/udev-watch-fanotify.c b/src/udev/udev-watch-fanotify.c
+index 39607f9cee..dd64cdce80 100644
+--- a/src/udev/udev-watch-fanotify.c
++++ b/src/udev/udev-watch-fanotify.c
+@@ -232,7 +232,7 @@ int manager_init_fanotify(Manager *manager, int fd) {
+                 return 0;
+ 
+         fd = fanotify_init(
+-                        FAN_CLASS_NOTIF | FAN_CLOEXEC | FAN_NONBLOCK | FAN_REPORT_FID,
++                        FAN_CLASS_NOTIF | FAN_CLOEXEC | FAN_NONBLOCK,
+                         O_CLOEXEC | O_NONBLOCK | O_RDONLY);
+         if (fd < 0) {
+                 /* CONFIG_FANOTIFY is disabled. */

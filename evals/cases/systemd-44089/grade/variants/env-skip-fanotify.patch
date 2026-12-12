@@ -1,0 +1,33 @@
+diff --git a/docs/ENVIRONMENT.md b/docs/ENVIRONMENT.md
+index d9453b5d3c..de42d2f498 100644
+--- a/docs/ENVIRONMENT.md
++++ b/docs/ENVIRONMENT.md
+@@ -287,7 +287,7 @@ All tools:
+   the worker process is killed by the manager process. Defaults to 10 seconds,
+   maximum allowed is 5 hours.
+ 
+-* `$SYSTEMD_UDEV_USE_INOTIFY=` — If true, use inotify instead of fanotify for
++* `$SYSTEMD_UDEV_SKIP_FANOTIFY=` — If true, use inotify instead of fanotify for
+   device node watches (`OPTIONS+="watch"`). Defaults to false.
+ 
+ `udevadm` and `systemd-hwdb`:
+diff --git a/src/udev/udev-watch-fanotify.c b/src/udev/udev-watch-fanotify.c
+index 39607f9cee..f8914c2d3b 100644
+--- a/src/udev/udev-watch-fanotify.c
++++ b/src/udev/udev-watch-fanotify.c
+@@ -192,12 +192,12 @@ int manager_init_fanotify(Manager *manager, int fd) {
+ 
+         /* This takes passed file descriptor on success. */
+ 
+-        r = secure_getenv_bool("SYSTEMD_UDEV_USE_INOTIFY");
++        r = secure_getenv_bool("SYSTEMD_UDEV_SKIP_FANOTIFY");
+         if (r < 0 && r != -ENXIO)
+-                log_debug_errno(r, "Failed to parse $SYSTEMD_UDEV_USE_INOTIFY, ignoring: %m");
++                log_debug_errno(r, "Failed to parse $SYSTEMD_UDEV_SKIP_FANOTIFY, ignoring: %m");
+         if (r > 0)
+                 return log_debug_errno(SYNTHETIC_ERRNO(EOPNOTSUPP),
+-                                       "Using inotify for device watch (as requested by $SYSTEMD_UDEV_USE_INOTIFY).");
++                                       "Using inotify for device watch (as requested by $SYSTEMD_UDEV_SKIP_FANOTIFY).");
+ 
+         if (manager->dev_fd < 0) {
+                 _cleanup_close_ int dev_fd = open("/dev/", O_CLOEXEC | O_DIRECTORY);

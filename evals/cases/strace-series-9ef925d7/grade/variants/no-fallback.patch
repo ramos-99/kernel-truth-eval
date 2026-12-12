@@ -1,0 +1,1701 @@
+diff --git a/NEWS b/NEWS
+index 8c908b520..9326282cf 100644
+--- a/NEWS
++++ b/NEWS
+@@ -4,6 +4,9 @@ Noteworthy changes in release ?.? (????-??-??)
+ * Improvements
+   * Implemented --hyperlink[=WHEN] option to add hyperlinks from system call
+     names (including syscall summaries) to manual pages on man7.org.
++  * Enhanced poke_enter option for --inject to allow setting syscall argument
++    values in addition to poking memory.  Argument value changes are not
++    supported for decoded multiplexed system calls.
+   * Implemented decoding of BPF_OBJ_GET_INFO_BY_FD for BPF links created by
+     BPF_LINK_CREATE.
+ 
+diff --git a/doc/strace.1.in b/doc/strace.1.in
+index 2d6304685..624645070 100644
+--- a/doc/strace.1.in
++++ b/doc/strace.1.in
+@@ -1596,7 +1596,7 @@ The default is to summarize the system time.
+ .SS Tampering
+ .ad l
+ .TP 12
+-\fB\-\-inject\fR=\,\fIsyscall_set\/\fR[:\fBerror\fR=\,\fIerrno\/\fR|:\fBretval\fR=\,\fIvalue\/\fR]\:[:\fBsignal\fR=\,\fIsig\/\fR]\:[:\fBsyscall\fR=\,\fIsyscall\/\fR]\:[:\fBdelay_enter\fR=\,\fIdelay\/\fR]\:[:\fBdelay_exit\fR=\,\fIdelay\/\fR]\:[:\fBpoke_enter\fR=\,\fI@argN=DATAN,@argM=DATAM...\/\fR]\:[:\fBpoke_exit\fR=\,\fI@argN=DATAN,@argM=DATAM...\/\fR]\:[:\fBwhen\fR=\,\fIexpr\/\fR] \{
++\fB\-\-inject\fR=\,\fIsyscall_set\/\fR[:\fBerror\fR=\,\fIerrno\/\fR|:\fBretval\fR=\,\fIvalue\/\fR]\:[:\fBsignal\fR=\,\fIsig\/\fR]\:[:\fBsyscall\fR=\,\fIsyscall\/\fR]\:[:\fBdelay_enter\fR=\,\fIdelay\/\fR]\:[:\fBdelay_exit\fR=\,\fIdelay\/\fR]\:[:\fBpoke_enter\fR=\,\fI@argN=DATAN,argN=VAL...\/\fR]\:[:\fBpoke_exit\fR=\,\fI@argN=DATAN...\/\fR]\:[:\fBwhen\fR=\,\fIexpr\/\fR] \{
+ .ad b
+ Performs system call tampering for the specified set of system calls.
+ .IP
+@@ -1662,26 +1662,56 @@ The format of
+ specification is described in section
+ .IR "Time specification format description".
+ .IP
+-If the \fBpoke_enter\fR=\fI@argN=DATAN,@argM=DATAM...\fR
+-or \fBpoke_exit\fR=\fI@argN=DATAN,@argM=DATAM...\fR options are specified,
+-tracee's memory at locations, pointed to by system call arguments
+-.IR argN
+-and
+-.IR argM
++If the \fBpoke_enter\fR or \fBpoke_exit\fR options are specified,
++they modify system call arguments on system call enter or exit,
++respectively.
++.IP
++The \fBpoke_exit\fR option supports only the memory poke form
++(\fB@\fIargN\fB=\fIDATA\fR), while \fBpoke_enter\fR supports
++both memory poke and argument value forms:
++.RS
++.TP
++\fB@\fIargN\fB=\fIDATA\fR
++Overwrites tracee's memory at the location pointed to by argument
++.I argN
+ (going from
+-.IR arg1
++.I arg1
+ to
+-.IR arg7 )
+-is overwritten by data
+-.IR DATAN
+-and
+-.IR DATAM
+-(specified in hexadecimal format; for example
+-\fBpoke_enter\fR=\fI@arg1=0000DEAD0000BEEF\fR).
+-The \fBpoke_enter\fR option modifies memory on system call enter,
+-while \fBpoke_exit\fR does so on system call exit.
++.IR arg7 ).
++.I DATA
++is specified in hexadecimal format; for example
++\fBpoke_enter\fR=\fI@arg1=0000DEAD0000BEEF\fR.
++Available in both \fBpoke_enter\fR and \fBpoke_exit\fR.
++.TP
++\fIargN\fB=\fIVAL\fR
++Sets the value of argument
++.I argN
++(going from
++.I arg1
++to
++.IR arg6 )
++to the C\-style integer value
++.I VAL
++(decimal, hexadecimal with \fB0x\fR prefix, or octal with \fB0\fR prefix;
++for example \fBpoke_enter\fR=\fIarg1=42\fR or
++\fBpoke_enter\fR=\fIarg1=0xff\fR).
++Negative values are accepted.
++Available in \fBpoke_enter\fR only.
++Argument value changes are not supported for decoded subcalls of
++.BR socketcall (2),
++.BR ipc (2),
++or the MIPS o32
++.B syscall
++multiplexor.
++Such value changes are rejected with a diagnostic;
++memory pokes and other injection actions are still performed.
++.RE
++.IP
++Both forms can be mixed in a single \fBpoke_enter\fR option,
++separated by commas.
+ Each argument may be specified only once per option;
+-for example, \fBpoke_enter=@arg1=DEAD,@arg1=BEEF\fR is invalid.
++for example, \fBpoke_enter=@arg1=DEAD,@arg1=BEEF\fR
++and \fBpoke_enter=arg1=42,@arg1=DEAD\fR are invalid.
+ The same argument may be specified in both
+ .B poke_enter
+ and
+diff --git a/src/.gitignore b/src/.gitignore
+index ac37ebd9b..f258ce618 100644
+--- a/src/.gitignore
++++ b/src/.gitignore
+@@ -5,6 +5,7 @@
+ /disable_ptrace
+ /disable_ptrace_get_syscall_info
+ /disable_ptrace_getregset
++/disable_ptrace_setregset
+ /disable_ptrace_set_syscall_info
+ /gnu
+ /ioctl_iocdef.[ih]
+diff --git a/src/Makefile.am b/src/Makefile.am
+index b3e50e0e1..f64ebf0d6 100644
+--- a/src/Makefile.am
++++ b/src/Makefile.am
+@@ -50,11 +50,13 @@ noinst_PROGRAMS = \
+ 	disable_ptrace	\
+ 	disable_ptrace_get_syscall_info	\
+ 	disable_ptrace_getregset	\
++	disable_ptrace_setregset	\
+ 	disable_ptrace_set_syscall_info	\
+ 	#
+ disable_ptrace_LDADD = $(strace_LDADD)
+ disable_ptrace_get_syscall_info_LDADD = $(strace_LDADD)
+ disable_ptrace_getregset_LDADD = $(strace_LDADD)
++disable_ptrace_setregset_LDADD = $(strace_LDADD)
+ disable_ptrace_set_syscall_info_LDADD = $(strace_LDADD)
+ 
+ noinst_LIBRARIES = libstrace.a
+@@ -519,6 +521,7 @@ EXTRA_DIST =				\
+ 	linux/aarch64/raw_syscall.h	\
+ 	linux/aarch64/set_error.c	\
+ 	linux/aarch64/set_scno.c	\
++	linux/aarch64/set_syscall_args.c	\
+ 	linux/aarch64/shuffle_scno.c	\
+ 	linux/aarch64/syscallent.h	\
+ 	linux/aarch64/syscallent1.h	\
+@@ -536,6 +539,7 @@ EXTRA_DIST =				\
+ 	linux/alpha/raw_syscall.h	\
+ 	linux/alpha/set_error.c		\
+ 	linux/alpha/set_scno.c		\
++	linux/alpha/set_syscall_args.c		\
+ 	linux/alpha/signalent.h		\
+ 	linux/alpha/syscallent.h	\
+ 	linux/alpha/userent.h		\
+@@ -549,6 +553,7 @@ EXTRA_DIST =				\
+ 	linux/arc/raw_syscall.h		\
+ 	linux/arc/set_error.c		\
+ 	linux/arc/set_scno.c		\
++	linux/arc/set_syscall_args.c		\
+ 	linux/arc/syscallent.h		\
+ 	linux/arm/arch_defs_.h		\
+ 	linux/arm/arch_prstatus_regset.c \
+@@ -564,6 +569,7 @@ EXTRA_DIST =				\
+ 	linux/arm/raw_syscall.h		\
+ 	linux/arm/set_error.c		\
+ 	linux/arm/set_scno.c		\
++	linux/arm/set_syscall_args.c		\
+ 	linux/arm/shuffle_scno.c	\
+ 	linux/arm/syscallent.h		\
+ 	linux/arm/userent.h		\
+@@ -577,6 +583,7 @@ EXTRA_DIST =				\
+ 	linux/avr32/raw_syscall.h	\
+ 	linux/avr32/set_error.c		\
+ 	linux/avr32/set_scno.c		\
++	linux/avr32/set_syscall_args.c		\
+ 	linux/avr32/syscallent.h	\
+ 	linux/avr32/userent.h		\
+ 	linux/bfin/arch_defs_.h		\
+@@ -591,6 +598,7 @@ EXTRA_DIST =				\
+ 	linux/bfin/rt_sigframe.h	\
+ 	linux/bfin/set_error.c		\
+ 	linux/bfin/set_scno.c		\
++	linux/bfin/set_syscall_args.c		\
+ 	linux/bfin/syscallent.h		\
+ 	linux/bfin/userent.h		\
+ 	linux/csky/arch_defs_.h		\
+@@ -603,6 +611,7 @@ EXTRA_DIST =				\
+ 	linux/csky/raw_syscall.h	\
+ 	linux/csky/set_error.c		\
+ 	linux/csky/set_scno.c		\
++	linux/csky/set_syscall_args.c		\
+ 	linux/csky/syscallent.h		\
+ 	linux/generic/arch_fpregset.c		\
+ 	linux/generic/arch_fpregset.h		\
+@@ -645,6 +654,7 @@ EXTRA_DIST =				\
+ 	linux/hppa/rt_sigframe.h	\
+ 	linux/hppa/set_error.c		\
+ 	linux/hppa/set_scno.c		\
++	linux/hppa/set_syscall_args.c		\
+ 	linux/hppa/signalent.h		\
+ 	linux/hppa/syscallent.h		\
+ 	linux/hppa/userent.h		\
+@@ -666,6 +676,7 @@ EXTRA_DIST =				\
+ 	linux/i386/rt_sigframe.h	\
+ 	linux/i386/set_error.c		\
+ 	linux/i386/set_scno.c		\
++	linux/i386/set_syscall_args.c		\
+ 	linux/i386/syscallent.h		\
+ 	linux/i386/userent.h		\
+ 	linux/i386/userent0.h		\
+@@ -683,6 +694,7 @@ EXTRA_DIST =				\
+ 	linux/ia64/rt_sigframe.h	\
+ 	linux/ia64/set_error.c		\
+ 	linux/ia64/set_scno.c		\
++	linux/ia64/set_syscall_args.c		\
+ 	linux/ia64/shuffle_scno.c	\
+ 	linux/ia64/syscallent.h		\
+ 	linux/ia64/syscallent_base_nr.h	\
+@@ -701,6 +713,7 @@ EXTRA_DIST =				\
+ 	linux/loongarch64/raw_syscall.h	\
+ 	linux/loongarch64/set_error.c	\
+ 	linux/loongarch64/set_scno.c	\
++	linux/loongarch64/set_syscall_args.c	\
+ 	linux/loongarch64/syscallent.h	\
+ 	linux/m68k/arch_defs_.h		\
+ 	linux/m68k/arch_regs.c		\
+@@ -715,6 +728,7 @@ EXTRA_DIST =				\
+ 	linux/m68k/rt_sigframe.h	\
+ 	linux/m68k/set_error.c		\
+ 	linux/m68k/set_scno.c		\
++	linux/m68k/set_syscall_args.c		\
+ 	linux/m68k/syscallent.h		\
+ 	linux/m68k/userent.h		\
+ 	linux/metag/arch_defs_.h	\
+@@ -728,6 +742,7 @@ EXTRA_DIST =				\
+ 	linux/metag/raw_syscall.h	\
+ 	linux/metag/set_error.c		\
+ 	linux/metag/set_scno.c		\
++	linux/metag/set_syscall_args.c		\
+ 	linux/metag/syscallent.h	\
+ 	linux/microblaze/arch_defs_.h	\
+ 	linux/microblaze/arch_regs.c	\
+@@ -741,6 +756,7 @@ EXTRA_DIST =				\
+ 	linux/microblaze/raw_syscall.h	\
+ 	linux/microblaze/set_error.c	\
+ 	linux/microblaze/set_scno.c	\
++	linux/microblaze/set_syscall_args.c	\
+ 	linux/microblaze/syscallent.h	\
+ 	linux/microblaze/userent.h	\
+ 	linux/mips/arch_defs_.h		\
+@@ -761,6 +777,7 @@ EXTRA_DIST =				\
+ 	linux/mips/rt_sigframe.h	\
+ 	linux/mips/set_error.c		\
+ 	linux/mips/set_scno.c		\
++	linux/mips/set_syscall_args.c		\
+ 	linux/mips/signalent.h		\
+ 	linux/mips/syscallent-compat.h	\
+ 	linux/mips/syscallent-n32.h	\
+@@ -778,6 +795,7 @@ EXTRA_DIST =				\
+ 	linux/nios2/raw_syscall.h	\
+ 	linux/nios2/set_error.c		\
+ 	linux/nios2/set_scno.c		\
++	linux/nios2/set_syscall_args.c		\
+ 	linux/nios2/syscallent.h	\
+ 	linux/or1k/arch_defs_.h		\
+ 	linux/or1k/arch_regs.c		\
+@@ -789,6 +807,7 @@ EXTRA_DIST =				\
+ 	linux/or1k/raw_syscall.h	\
+ 	linux/or1k/set_error.c		\
+ 	linux/or1k/set_scno.c		\
++	linux/or1k/set_syscall_args.c		\
+ 	linux/or1k/syscallent.h		\
+ 	linux/or1k/userent.h		\
+ 	linux/powerpc/arch_defs_.h	\
+@@ -810,6 +829,7 @@ EXTRA_DIST =				\
+ 	linux/powerpc/raw_syscall.h	\
+ 	linux/powerpc/set_error.c	\
+ 	linux/powerpc/set_scno.c	\
++	linux/powerpc/set_syscall_args.c	\
+ 	linux/powerpc/syscallent.h	\
+ 	linux/powerpc/userent.h		\
+ 	linux/powerpc64/arch_defs_.h	\
+@@ -835,6 +855,7 @@ EXTRA_DIST =				\
+ 	linux/powerpc64/rt_sigframe.h	\
+ 	linux/powerpc64/set_error.c	\
+ 	linux/powerpc64/set_scno.c	\
++	linux/powerpc64/set_syscall_args.c	\
+ 	linux/powerpc64/syscallent.h	\
+ 	linux/powerpc64/syscallent1.h	\
+ 	linux/powerpc64/userent.h	\
+@@ -856,6 +877,7 @@ EXTRA_DIST =				\
+ 	linux/powerpc64le/rt_sigframe.h	\
+ 	linux/powerpc64le/set_error.c	\
+ 	linux/powerpc64le/set_scno.c	\
++	linux/powerpc64le/set_syscall_args.c	\
+ 	linux/powerpc64le/syscallent.h	\
+ 	linux/powerpc64le/userent.h	\
+ 	linux/riscv64/arch_defs_.h		\
+@@ -870,6 +892,7 @@ EXTRA_DIST =				\
+ 	linux/riscv64/raw_syscall.h	\
+ 	linux/riscv64/set_error.c		\
+ 	linux/riscv64/set_scno.c		\
++	linux/riscv64/set_syscall_args.c		\
+ 	linux/riscv64/syscallent.h	\
+ 	linux/s390/arch_defs_.h		\
+ 	linux/s390/arch_prstatus_regset.c \
+@@ -886,6 +909,7 @@ EXTRA_DIST =				\
+ 	linux/s390/rt_sigframe.h	\
+ 	linux/s390/set_error.c		\
+ 	linux/s390/set_scno.c		\
++	linux/s390/set_syscall_args.c		\
+ 	linux/s390/syscallent.h		\
+ 	linux/s390/userent.h		\
+ 	linux/s390/userent0.h		\
+@@ -908,6 +932,7 @@ EXTRA_DIST =				\
+ 	linux/s390x/rt_sigframe.h	\
+ 	linux/s390x/set_error.c		\
+ 	linux/s390x/set_scno.c		\
++	linux/s390x/set_syscall_args.c		\
+ 	linux/s390x/syscallent.h	\
+ 	linux/s390x/syscallent1.h	\
+ 	linux/s390x/userent.h		\
+@@ -922,6 +947,7 @@ EXTRA_DIST =				\
+ 	linux/sh/raw_syscall.h		\
+ 	linux/sh/set_error.c		\
+ 	linux/sh/set_scno.c		\
++	linux/sh/set_syscall_args.c		\
+ 	linux/sh/syscallent.h		\
+ 	linux/sh/userent.h		\
+ 	linux/sh/userent0.h		\
+@@ -936,6 +962,7 @@ EXTRA_DIST =				\
+ 	linux/sh64/rt_sigframe.h	\
+ 	linux/sh64/set_error.c		\
+ 	linux/sh64/set_scno.c		\
++	linux/sh64/set_syscall_args.c		\
+ 	linux/sh64/syscallent.h		\
+ 	linux/sh64/userent.h		\
+ 	linux/sparc/arch_defs_.h	\
+@@ -955,6 +982,7 @@ EXTRA_DIST =				\
+ 	linux/sparc/rt_sigframe.h	\
+ 	linux/sparc/set_error.c		\
+ 	linux/sparc/set_scno.c		\
++	linux/sparc/set_syscall_args.c		\
+ 	linux/sparc/signalent.h		\
+ 	linux/sparc/syscallent.h	\
+ 	linux/sparc/userent.h		\
+@@ -980,6 +1008,7 @@ EXTRA_DIST =				\
+ 	linux/sparc64/rt_sigframe.h	\
+ 	linux/sparc64/set_error.c	\
+ 	linux/sparc64/set_scno.c	\
++	linux/sparc64/set_syscall_args.c	\
+ 	linux/sparc64/signalent.h	\
+ 	linux/sparc64/syscallent.h	\
+ 	linux/sparc64/syscallent1.h	\
+@@ -999,6 +1028,7 @@ EXTRA_DIST =				\
+ 	linux/tile/rt_sigframe.h	\
+ 	linux/tile/set_error.c		\
+ 	linux/tile/set_scno.c		\
++	linux/tile/set_syscall_args.c		\
+ 	linux/tile/syscallent.h		\
+ 	linux/tile/syscallent1.h	\
+ 	linux/tile/userent.h		\
+@@ -1026,6 +1056,7 @@ EXTRA_DIST =				\
+ 	linux/x32/rt_sigframe.h		\
+ 	linux/x32/set_error.c		\
+ 	linux/x32/set_scno.c		\
++	linux/x32/set_syscall_args.c		\
+ 	linux/x32/shuffle_scno.c	\
+ 	linux/x32/syscallent.h		\
+ 	linux/x32/syscallent1.h		\
+@@ -1056,6 +1087,7 @@ EXTRA_DIST =				\
+ 	linux/x86_64/rt_sigframe.h	\
+ 	linux/x86_64/set_error.c	\
+ 	linux/x86_64/set_scno.c		\
++	linux/x86_64/set_syscall_args.c		\
+ 	linux/x86_64/shuffle_scno.c	\
+ 	linux/x86_64/syscallent.h	\
+ 	linux/x86_64/syscallent1.h	\
+@@ -1071,6 +1103,7 @@ EXTRA_DIST =				\
+ 	linux/xtensa/raw_syscall.h	\
+ 	linux/xtensa/set_error.c	\
+ 	linux/xtensa/set_scno.c		\
++	linux/xtensa/set_syscall_args.c		\
+ 	linux/xtensa/syscallent.h	\
+ 	linux/xtensa/userent.h		\
+ 	mpers.awk			\
+diff --git a/src/defs.h b/src/defs.h
+index d0361a5b6..ccee14da5 100644
+--- a/src/defs.h
++++ b/src/defs.h
+@@ -373,6 +373,8 @@ struct tcb {
+ 						 * attached.
+ 						 */
+ # define TCP_AFTER_KVM_RUN		0x80000	/* The process has returned from KVM_RUN ioctl */
++/* Current syscall arguments were transformed by successful subcall decoding. */
++# define TCB_DECODED_SUBCALL		0x100000
+ 
+ /* qualifier flags */
+ # define QUAL_TRACE	0x001	/* this system call should be traced */
+@@ -403,6 +405,7 @@ struct tcb {
+ # define syscall_tampered_poked(tcp)	((tcp)->flags & TCB_TAMPERED_POKED)
+ # define syscall_tampered_nofail(tcp) ((tcp)->flags & TCB_TAMPERED_NO_FAIL)
+ # define has_seccomp_filter(tcp)	((tcp)->flags & TCB_SECCOMP_FILTER)
++# define decoded_subcall(tcp)	((tcp)->flags & TCB_DECODED_SUBCALL)
+ 
+ extern const struct_sysent stub_sysent;
+ # define tcp_sysent(tcp) (tcp->s_ent ?: &stub_sysent)
+@@ -843,6 +846,10 @@ extern void invalidate_umove_cache(void);
+ extern int upeek(struct tcb *tcp, unsigned long, kernel_ulong_t *);
+ extern int upoke(struct tcb *tcp, unsigned long, kernel_ulong_t);
+ 
++extern int
++set_syscall_args(struct tcb *, unsigned int arg_mask,
++		 kernel_ulong_t args[MAX_ARGS]);
++
+ # if HAVE_ARCH_GETRVAL2
+ extern long getrval2(struct tcb *);
+ # endif
+diff --git a/src/disable_ptrace_setregset.c b/src/disable_ptrace_setregset.c
+new file mode 100644
+index 000000000..45b30f335
+--- /dev/null
++++ b/src/disable_ptrace_setregset.c
+@@ -0,0 +1,13 @@
++/*
++ * A helper that executes the specified program
++ * with the ptrace PTRACE_SETREGSET disabled.
++ *
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#define DISABLE_PTRACE_REQUEST		PTRACE_SETREGSET
++#define DEFAULT_PROGRAM_INVOCATION_NAME	"disable_ptrace_setregset"
++#include "disable_ptrace_request.c"
+diff --git a/src/filter_qualify.c b/src/filter_qualify.c
+index 7d92ccb4d..e9ff228bc 100644
+--- a/src/filter_qualify.c
++++ b/src/filter_qualify.c
+@@ -182,27 +182,53 @@ parse_poke_token(const char *input, struct inject_opts *fopts, bool isenter)
+ 		poke->is_enter = isenter;
+ 
+ 		const char *val = STR_STRIP_PREFIX(token, "@arg");
+-		if (val == token)
+-			goto err;
+-		if ((val[0] >= '1') && (val[0] <= '7')) {
+-			poke->arg_no = val[0] - '0';
+-		} else {
+-			goto err;
++		bool is_mem_poke = (val != token);
++		if (!is_mem_poke) {
++			if (!isenter)
++				goto err;
++			val = STR_STRIP_PREFIX(token, "arg");
++			if (val == token)
++				goto err;
+ 		}
++		if (val[0] < '1'
++		    || val[0] > (is_mem_poke ? '7' : '6'))
++			goto err;
++		poke->arg_no = val[0] - '0';
+ 		if (val[1] != '=')
+ 			goto err;
+ 		val += 2;
+ 
+-		size_t data_len = strlen(val);
+-		if ((data_len == 0) || (data_len % 2) || (data_len > 2048))
+-			goto err;
+-		data_len /= 2;
+-		poke->data_len = data_len;
+-		poke->data = xmalloc(data_len);
+-
+-		for (size_t i = 0; i < data_len; i++)
+-			if (sscanf(&val[2 * i], "%2hhx", &poke->data[i]) != 1)
++		if (is_mem_poke) {
++			size_t data_len = strlen(val);
++			if (!data_len || (data_len % 2)
++			    || (data_len > 2048))
+ 				goto err;
++			data_len /= 2;
++			poke->data_len = data_len;
++			poke->data = xmalloc(data_len);
++			for (size_t i = 0; i < data_len; i++)
++				if (sscanf(&val[2 * i], "%2hhx",
++					   &poke->data[i]) != 1)
++					goto err;
++		} else {
++			char *endptr;
++			unsigned long long ullval;
++			errno = 0;
++			if (val[0] == '-') {
++				const long long llval =
++					strtoll(val, &endptr, 0);
++				if (*endptr || errno || val == endptr
++				    || (kernel_long_t) llval != llval)
++					goto err;
++				ullval = llval;
++			} else {
++				ullval = strtoull(val, &endptr, 0);
++				if (*endptr || errno || val == endptr
++				    || (kernel_ulong_t) ullval != ullval)
++					goto err;
++			}
++			poke->arg_val = (kernel_ulong_t) ullval;
++		}
+ 
+ 		if (poke_add(fopts->data.poke_idx, poke))
+ 			goto err;
+@@ -213,7 +239,8 @@ parse_poke_token(const char *input, struct inject_opts *fopts, bool isenter)
+ 	return true;
+ 
+ err:
+-	free(poke->data);
++	if (poke->data_len)
++		free(poke->data);
+ 	free(poke);
+ 	free(str_tokenized);
+ 	return false;
+diff --git a/src/linux/aarch64/set_syscall_args.c b/src/linux/aarch64/set_syscall_args.c
+new file mode 100644
+index 000000000..6f1dc318d
+--- /dev/null
++++ b/src/linux/aarch64/set_syscall_args.c
+@@ -0,0 +1,25 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++#define arch_set_syscall_args arm_set_syscall_args
++#include "../arm/set_syscall_args.c"
++#undef arch_set_syscall_args
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	if (tcp->currpers == 1)
++		return arm_set_syscall_args(tcp, arg_mask, args);
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (arg_mask & (1U << i))
++			aarch64_regs.regs[i] = args[i];
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/alpha/set_syscall_args.c b/src/linux/alpha/set_syscall_args.c
+new file mode 100644
+index 000000000..ea0755107
+--- /dev/null
++++ b/src/linux/alpha/set_syscall_args.c
+@@ -0,0 +1,18 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if ((arg_mask & (1U << i)) &&
++		    upoke(tcp, REG_A0 + i, args[i]) != 0)
++			return -1;
++	}
++	return 0;
++}
+diff --git a/src/linux/arc/set_syscall_args.c b/src/linux/arc/set_syscall_args.c
+new file mode 100644
+index 000000000..2f90c7755
+--- /dev/null
++++ b/src/linux/arc/set_syscall_args.c
+@@ -0,0 +1,26 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	/*
++	 * The kernel saves the first syscall argument in orig_r0
++	 * for syscall restart, but orig_r0 is not part of
++	 * user_regs_struct and cannot be set via ptrace regset.
++	 */
++	if (arg_mask & 1)
++		return -1;
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (arg_mask & (1U << i))
++			*(&arc_regs.scratch.r0 - i) = args[i];
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/arm/set_syscall_args.c b/src/linux/arm/set_syscall_args.c
+new file mode 100644
+index 000000000..693d2dc18
+--- /dev/null
++++ b/src/linux/arm/set_syscall_args.c
+@@ -0,0 +1,24 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	/* uregs[17] is ARM_ORIG_r0, used by the kernel for syscall restart */
++	if (arg_mask & 1) {
++		arm_regs.uregs[0] = args[0];
++		arm_regs.uregs[17] = args[0];
++	}
++	for (unsigned int i = 1; i < MAX_ARGS; ++i) {
++		if (arg_mask & (1U << i))
++			arm_regs.uregs[i] = args[i];
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/avr32/set_syscall_args.c b/src/linux/avr32/set_syscall_args.c
+new file mode 100644
+index 000000000..a5e528d07
+--- /dev/null
++++ b/src/linux/avr32/set_syscall_args.c
+@@ -0,0 +1,23 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	static unsigned long *const avr32_arg_regs[] = {
++		&avr32_regs.r12, &avr32_regs.r11, &avr32_regs.r10,
++		&avr32_regs.r9, &avr32_regs.r5, &avr32_regs.r3
++	};
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (arg_mask & (1U << i))
++			*avr32_arg_regs[i] = args[i];
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/bfin/set_syscall_args.c b/src/linux/bfin/set_syscall_args.c
+new file mode 100644
+index 000000000..fc9c9103c
+--- /dev/null
++++ b/src/linux/bfin/set_syscall_args.c
+@@ -0,0 +1,21 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	static const int argreg[MAX_ARGS] = {
++		PT_R0, PT_R1, PT_R2, PT_R3, PT_R4, PT_R5
++	};
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if ((arg_mask & (1U << i)) &&
++		    upoke(tcp, argreg[i], args[i]) != 0)
++			return -1;
++	}
++	return 0;
++}
+diff --git a/src/linux/csky/set_syscall_args.c b/src/linux/csky/set_syscall_args.c
+new file mode 100644
+index 000000000..3746de2a0
+--- /dev/null
++++ b/src/linux/csky/set_syscall_args.c
+@@ -0,0 +1,33 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (!(arg_mask & (1U << i)))
++			continue;
++		switch (i) {
++		case 0:
++			/*
++			 * Keep execution and syscall restart arguments in sync.
++			 */
++			csky_regs.a0 = args[i];
++			csky_regs.orig_a0 = args[i];
++			break;
++		case 1: csky_regs.a1 = args[i]; break;
++		case 2: csky_regs.a2 = args[i]; break;
++		case 3: csky_regs.a3 = args[i]; break;
++		case 4: csky_regs.regs[0] = args[i]; break;
++		case 5: csky_regs.regs[1] = args[i]; break;
++		}
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/hppa/set_syscall_args.c b/src/linux/hppa/set_syscall_args.c
+new file mode 100644
+index 000000000..b2151e205
+--- /dev/null
++++ b/src/linux/hppa/set_syscall_args.c
+@@ -0,0 +1,19 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (arg_mask & (1U << i))
++			hppa_regs.gr[26 - i] = args[i];
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/i386/arch_regs.c b/src/linux/i386/arch_regs.c
+index 5a3a9d3d4..47eda83b8 100644
+--- a/src/linux/i386/arch_regs.c
++++ b/src/linux/i386/arch_regs.c
+@@ -12,4 +12,4 @@ static struct user_regs_struct i386_regs;
+ #define ARCH_SP_REG i386_regs.esp
+ 
+ #undef ARCH_MIGHT_USE_SET_REGS
+-#define ARCH_MIGHT_USE_SET_REGS 0
++#define ARCH_MIGHT_USE_SET_REGS 1
+diff --git a/src/linux/i386/set_syscall_args.c b/src/linux/i386/set_syscall_args.c
+new file mode 100644
+index 000000000..524c3dd2f
+--- /dev/null
++++ b/src/linux/i386/set_syscall_args.c
+@@ -0,0 +1,27 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (!(arg_mask & (1U << i)))
++			continue;
++		switch (i) {
++		case 0: i386_regs.ebx = args[i]; break;
++		case 1: i386_regs.ecx = args[i]; break;
++		case 2: i386_regs.edx = args[i]; break;
++		case 3: i386_regs.esi = args[i]; break;
++		case 4: i386_regs.edi = args[i]; break;
++		case 5: i386_regs.ebp = args[i]; break;
++		}
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/ia64/set_syscall_args.c b/src/linux/ia64/set_syscall_args.c
+new file mode 100644
+index 000000000..412d84157
+--- /dev/null
++++ b/src/linux/ia64/set_syscall_args.c
+@@ -0,0 +1,13 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	return -1;
++}
+diff --git a/src/linux/loongarch64/set_syscall_args.c b/src/linux/loongarch64/set_syscall_args.c
+new file mode 100644
+index 000000000..de4e46aff
+--- /dev/null
++++ b/src/linux/loongarch64/set_syscall_args.c
+@@ -0,0 +1,23 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (!(arg_mask & (1U << i)))
++			continue;
++		if (i == 0)
++			loongarch_regs.orig_a0 = args[i];
++		else
++			loongarch_regs.regs[4 + i] = args[i];
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/m68k/set_syscall_args.c b/src/linux/m68k/set_syscall_args.c
+new file mode 100644
+index 000000000..3a14dfcce
+--- /dev/null
++++ b/src/linux/m68k/set_syscall_args.c
+@@ -0,0 +1,27 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (!(arg_mask & (1U << i)))
++			continue;
++		switch (i) {
++		case 0: m68k_regs.d1 = args[i]; break;
++		case 1: m68k_regs.d2 = args[i]; break;
++		case 2: m68k_regs.d3 = args[i]; break;
++		case 3: m68k_regs.d4 = args[i]; break;
++		case 4: m68k_regs.d5 = args[i]; break;
++		case 5: m68k_regs.a0 = args[i]; break;
++		}
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/metag/set_syscall_args.c b/src/linux/metag/set_syscall_args.c
+new file mode 100644
+index 000000000..17cf90a27
+--- /dev/null
++++ b/src/linux/metag/set_syscall_args.c
+@@ -0,0 +1,19 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (arg_mask & (1U << i))
++			(&metag_regs.dx[3][1])[-i] = args[i];
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/microblaze/set_syscall_args.c b/src/linux/microblaze/set_syscall_args.c
+new file mode 100644
+index 000000000..065168646
+--- /dev/null
++++ b/src/linux/microblaze/set_syscall_args.c
+@@ -0,0 +1,18 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if ((arg_mask & (1U << i)) &&
++		    upoke(tcp, (5 + i) * 4, args[i]) != 0)
++			return -1;
++	}
++	return 0;
++}
+diff --git a/src/linux/mips/get_syscall_args.c b/src/linux/mips/get_syscall_args.c
+index 755d9e367..0d4674a12 100644
+--- a/src/linux/mips/get_syscall_args.c
++++ b/src/linux/mips/get_syscall_args.c
+@@ -86,5 +86,6 @@ decode_syscall_subcall(struct tcb *tcp)
+ 			   &tcp->u_arg[MAX_ARGS - 1]) < 0)
+ 		tcp->u_arg[MAX_ARGS - 1] = 0;
+ 	}
++	tcp->flags |= TCB_DECODED_SUBCALL;
+ }
+ #endif /* SYS_syscall_subcall */
+diff --git a/src/linux/mips/set_syscall_args.c b/src/linux/mips/set_syscall_args.c
+new file mode 100644
+index 000000000..f6cc36774
+--- /dev/null
++++ b/src/linux/mips/set_syscall_args.c
+@@ -0,0 +1,56 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++#if defined LINUX_MIPSN64 || defined LINUX_MIPSN32
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (!(arg_mask & (1U << i)))
++			continue;
++		switch (i) {
++		case 0: mips_REG_A0 = args[i]; break;
++		case 1: mips_REG_A1 = args[i]; break;
++		case 2: mips_REG_A2 = args[i]; break;
++		case 3: mips_REG_A3 = args[i]; break;
++		case 4: mips_REG_A4 = args[i]; break;
++		case 5: mips_REG_A5 = args[i]; break;
++		}
++	}
++	return set_regs(tcp->pid);
++#elif defined LINUX_MIPSO32
++	unsigned int reg_mask = arg_mask & 0xf;
++	if (reg_mask) {
++		for (unsigned int i = 0; i < 4; ++i) {
++			if (!(reg_mask & (1U << i)))
++				continue;
++			switch (i) {
++			case 0: mips_REG_A0 = args[i]; break;
++			case 1: mips_REG_A1 = args[i]; break;
++			case 2: mips_REG_A2 = args[i]; break;
++			case 3: mips_REG_A3 = args[i]; break;
++			}
++		}
++		if (set_regs(tcp->pid) != 0)
++			return -1;
++	}
++	for (unsigned int i = 4; i < MAX_ARGS; ++i) {
++		if (!(arg_mask & (1U << i)))
++			continue;
++		if (!upoken(tcp,
++			    mips_REG_SP + i * sizeof(kernel_ulong_t),
++			    sizeof(args[i]), &args[i]))
++			return -1;
++	}
++	return 0;
++#else
++# error unsupported mips abi
++#endif
++}
+diff --git a/src/linux/nios2/set_syscall_args.c b/src/linux/nios2/set_syscall_args.c
+new file mode 100644
+index 000000000..464e56dd5
+--- /dev/null
++++ b/src/linux/nios2/set_syscall_args.c
+@@ -0,0 +1,19 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (arg_mask & (1U << i))
++			nios2_regs.regs[4 + i] = args[i];
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/or1k/set_syscall_args.c b/src/linux/or1k/set_syscall_args.c
+new file mode 100644
+index 000000000..489939910
+--- /dev/null
++++ b/src/linux/or1k/set_syscall_args.c
+@@ -0,0 +1,19 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (arg_mask & (1U << i))
++			or1k_regs.gpr[3 + i] = args[i];
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/powerpc/set_syscall_args.c b/src/linux/powerpc/set_syscall_args.c
+new file mode 100644
+index 000000000..c75727559
+--- /dev/null
++++ b/src/linux/powerpc/set_syscall_args.c
+@@ -0,0 +1,24 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	/* The kernel restores gpr[3] from orig_gpr3 on syscall restart */
++	if (arg_mask & 1) {
++		ppc_regs.orig_gpr3 = args[0];
++		ppc_regs.gpr[3] = args[0];
++	}
++	for (unsigned int i = 1; i < MAX_ARGS; ++i) {
++		if (arg_mask & (1U << i))
++			ppc_regs.gpr[3 + i] = args[i];
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/powerpc64/set_syscall_args.c b/src/linux/powerpc64/set_syscall_args.c
+new file mode 100644
+index 000000000..560a2335b
+--- /dev/null
++++ b/src/linux/powerpc64/set_syscall_args.c
+@@ -0,0 +1 @@
++#include "../powerpc/set_syscall_args.c"
+diff --git a/src/linux/powerpc64le/set_syscall_args.c b/src/linux/powerpc64le/set_syscall_args.c
+new file mode 100644
+index 000000000..112d302df
+--- /dev/null
++++ b/src/linux/powerpc64le/set_syscall_args.c
+@@ -0,0 +1 @@
++#include "../powerpc64/set_syscall_args.c"
+diff --git a/src/linux/riscv64/set_syscall_args.c b/src/linux/riscv64/set_syscall_args.c
+new file mode 100644
+index 000000000..0d3068502
+--- /dev/null
++++ b/src/linux/riscv64/set_syscall_args.c
+@@ -0,0 +1,34 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	/*
++	 * The kernel reads the first syscall argument from orig_a0,
++	 * which is not part of user_regs_struct and cannot be set
++	 * via ptrace regset.
++	 */
++	if (arg_mask & 1)
++		return -1;
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (!(arg_mask & (1U << i)))
++			continue;
++		switch (i) {
++		case 0: riscv_regs.a0 = args[i]; break;
++		case 1: riscv_regs.a1 = args[i]; break;
++		case 2: riscv_regs.a2 = args[i]; break;
++		case 3: riscv_regs.a3 = args[i]; break;
++		case 4: riscv_regs.a4 = args[i]; break;
++		case 5: riscv_regs.a5 = args[i]; break;
++		}
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/s390/set_syscall_args.c b/src/linux/s390/set_syscall_args.c
+new file mode 100644
+index 000000000..358e4a138
+--- /dev/null
++++ b/src/linux/s390/set_syscall_args.c
+@@ -0,0 +1,26 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++#ifndef ARCH_REGSET
++# define ARCH_REGSET s390_regset
++#endif
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	/* The kernel reads the first syscall argument from orig_gpr2 */
++	if (arg_mask & 1)
++		ARCH_REGSET.orig_gpr2 = args[0];
++	for (unsigned int i = 1; i < MAX_ARGS; ++i) {
++		if (arg_mask & (1U << i))
++			ARCH_REGSET.gprs[2 + i] = args[i];
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/s390x/set_syscall_args.c b/src/linux/s390x/set_syscall_args.c
+new file mode 100644
+index 000000000..53bc94300
+--- /dev/null
++++ b/src/linux/s390x/set_syscall_args.c
+@@ -0,0 +1,28 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++#define arch_set_syscall_args s390_set_syscall_args
++#define ARCH_REGSET s390_regset
++#include "../s390/set_syscall_args.c"
++#undef ARCH_REGSET
++#undef arch_set_syscall_args
++
++#define arch_set_syscall_args s390x_set_syscall_args
++#define ARCH_REGSET s390x_regset
++#include "../s390/set_syscall_args.c"
++#undef ARCH_REGSET
++#undef arch_set_syscall_args
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	if (tcp->currpers == 1)
++		return s390_set_syscall_args(tcp, arg_mask, args);
++	else
++		return s390x_set_syscall_args(tcp, arg_mask, args);
++}
+diff --git a/src/linux/sh/set_syscall_args.c b/src/linux/sh/set_syscall_args.c
+new file mode 100644
+index 000000000..4643d8ae8
+--- /dev/null
++++ b/src/linux/sh/set_syscall_args.c
+@@ -0,0 +1,21 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	static const unsigned int syscall_regs[MAX_ARGS] = { 4, 5, 6, 7, 0, 1 };
++
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (arg_mask & (1U << i))
++			sh_regs.regs[syscall_regs[i]] = args[i];
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/sh64/set_syscall_args.c b/src/linux/sh64/set_syscall_args.c
+new file mode 100644
+index 000000000..5bd5ef93f
+--- /dev/null
++++ b/src/linux/sh64/set_syscall_args.c
+@@ -0,0 +1,19 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (arg_mask & (1U << i))
++			sh64_regs.regs[i + 2] = args[i];
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/sparc/set_syscall_args.c b/src/linux/sparc/set_syscall_args.c
+new file mode 100644
+index 000000000..0e228b76f
+--- /dev/null
++++ b/src/linux/sparc/set_syscall_args.c
+@@ -0,0 +1,19 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (arg_mask & (1U << i))
++			sparc_regs.u_regs[U_REG_O0 + i] = args[i];
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/sparc64/set_syscall_args.c b/src/linux/sparc64/set_syscall_args.c
+new file mode 100644
+index 000000000..30558352e
+--- /dev/null
++++ b/src/linux/sparc64/set_syscall_args.c
+@@ -0,0 +1 @@
++#include "../sparc/set_syscall_args.c"
+diff --git a/src/linux/tile/set_syscall_args.c b/src/linux/tile/set_syscall_args.c
+new file mode 100644
+index 000000000..c3c9ee8c6
+--- /dev/null
++++ b/src/linux/tile/set_syscall_args.c
+@@ -0,0 +1,19 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (arg_mask & (1U << i))
++			tile_regs.regs[i] = args[i];
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/linux/x32/set_syscall_args.c b/src/linux/x32/set_syscall_args.c
+new file mode 100644
+index 000000000..77f4ef928
+--- /dev/null
++++ b/src/linux/x32/set_syscall_args.c
+@@ -0,0 +1 @@
++#include "../x86_64/set_syscall_args.c"
+diff --git a/src/linux/x86_64/arch_regs.c b/src/linux/x86_64/arch_regs.c
+index 422d1076f..00e1dee7c 100644
+--- a/src/linux/x86_64/arch_regs.c
++++ b/src/linux/x86_64/arch_regs.c
+@@ -49,4 +49,4 @@ static struct iovec x86_io = {
+ 	(x86_io.iov_len == sizeof(i386_regs) ? i386_regs.esp : x86_64_regs.rsp)
+ 
+ #undef ARCH_MIGHT_USE_SET_REGS
+-#define ARCH_MIGHT_USE_SET_REGS 0
++#define ARCH_MIGHT_USE_SET_REGS 1
+diff --git a/src/linux/x86_64/set_syscall_args.c b/src/linux/x86_64/set_syscall_args.c
+new file mode 100644
+index 000000000..129cf6165
+--- /dev/null
++++ b/src/linux/x86_64/set_syscall_args.c
+@@ -0,0 +1,85 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++poke_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		  kernel_ulong_t args[])
++{
++	static const unsigned int native_regs[MAX_ARGS] = {
++		RDI, RSI, RDX, R10, R8, R9
++	};
++	static const unsigned int compat_regs[MAX_ARGS] = {
++		RBX, RCX, RDX, RSI, RDI, RBP
++	};
++	const unsigned int *const regs =
++		x86_io.iov_len == sizeof(i386_regs) ? compat_regs : native_regs;
++
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if ((arg_mask & (1U << i)) &&
++		    upoke(tcp, 8 * regs[i], args[i]) < 0)
++			return -1;
++	}
++	return 0;
++}
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	/* 0: unknown; -1: SETREGSET works; 1: use POKEUSER. */
++	static int use_pokeuser_for_syscall_args;
++
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++
++#ifdef HAVE_GETREGS_OLD
++	/* getregs_old() has converted the register buffer for compat tracees. */
++	if (use_getregs_old > 0)
++		return poke_syscall_args(tcp, arg_mask, args);
++#endif
++	if (use_pokeuser_for_syscall_args > 0)
++		return poke_syscall_args(tcp, arg_mask, args);
++
++	if (x86_io.iov_len != sizeof(i386_regs)) {
++		for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++			if (!(arg_mask & (1U << i)))
++				continue;
++			switch (i) {
++			case 0: x86_64_regs.rdi = args[i]; break;
++			case 1: x86_64_regs.rsi = args[i]; break;
++			case 2: x86_64_regs.rdx = args[i]; break;
++			case 3: x86_64_regs.r10 = args[i]; break;
++			case 4: x86_64_regs.r8  = args[i]; break;
++			case 5: x86_64_regs.r9  = args[i]; break;
++			}
++		}
++	} else {
++		for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++			if (!(arg_mask & (1U << i)))
++				continue;
++			switch (i) {
++			case 0: i386_regs.ebx = args[i]; break;
++			case 1: i386_regs.ecx = args[i]; break;
++			case 2: i386_regs.edx = args[i]; break;
++			case 3: i386_regs.esi = args[i]; break;
++			case 4: i386_regs.edi = args[i]; break;
++			case 5: i386_regs.ebp = args[i]; break;
++			}
++		}
++	}
++
++	if (use_pokeuser_for_syscall_args < 0)
++		return set_regs(tcp->pid);
++	if (set_regs(tcp->pid) == 0) {
++		use_pokeuser_for_syscall_args = -1;
++		return 0;
++	}
++	if (errno != EIO && errno != EINVAL && errno != ENOSYS)
++		return -1;
++	use_pokeuser_for_syscall_args = 1;
++	return poke_syscall_args(tcp, arg_mask, args);
++}
+diff --git a/src/linux/xtensa/set_syscall_args.c b/src/linux/xtensa/set_syscall_args.c
+new file mode 100644
+index 000000000..e9719445b
+--- /dev/null
++++ b/src/linux/xtensa/set_syscall_args.c
+@@ -0,0 +1,27 @@
++/*
++ * Copyright (c) 2026 The strace developers.
++ * All rights reserved.
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++
++static int
++arch_set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		      kernel_ulong_t args[])
++{
++	static const unsigned int syscall_regs[MAX_ARGS] = { 6, 3, 4, 5, 8, 9 };
++	static unsigned int naregs_mask;
++
++	if (ptrace_syscall_info_is_valid() && get_regs(tcp) < 0)
++		return -1;
++
++	if (naregs_mask == 0)
++		naregs_mask = xtensa_probe_naregs(tcp) - 1;
++
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (arg_mask & (1U << i))
++			xtensa_regs.a[(xtensa_regs.windowbase * 4 +
++				       syscall_regs[i]) & naregs_mask] = args[i];
++	}
++	return set_regs(tcp->pid);
++}
+diff --git a/src/poke.c b/src/poke.c
+index bba9380d9..1fb580ec1 100644
+--- a/src/poke.c
++++ b/src/poke.c
+@@ -66,6 +66,10 @@ poke_tcb(struct tcb *tcp, uint16_t poke_idx, bool is_enter)
+ 
+ 	bool poked = false;
+ 	struct poke_payload *i;
++
++	unsigned int arg_mask = 0;
++	kernel_ulong_t args[MAX_ARGS] = {};
++
+ 	list_foreach(i, &poke_data_vec[poke_idx], l) {
+ 		if (i->is_enter != is_enter)
+ 			continue;
+@@ -78,16 +82,45 @@ poke_tcb(struct tcb *tcp, uint16_t poke_idx, bool is_enter)
+ 				       n_args(tcp));
+ 			continue;
+ 		}
+-		unsigned int nwritten = upoken(tcp, tcp->u_arg[i->arg_no - 1],
+-					       i->data_len, i->data);
+-		if (!nwritten)
++		if (!i->data_len) {
++			arg_mask |= 1U << (i->arg_no - 1);
++			args[i->arg_no - 1] = i->arg_val;
++		}
++	}
++
++	if (arg_mask) {
++		if (decoded_subcall(tcp))
++			error_func_msg("Failed to tamper with process %d:"
++				       " argument value pokes are not supported"
++				       " for decoded multiplexed system calls",
++				       tcp->pid);
++		else if (set_syscall_args(tcp, arg_mask, args) < 0)
+ 			error_func_msg("Failed to tamper with process %d:"
+-				       " couldn't poke",
++				       " couldn't set argument(s)",
+ 				       tcp->pid);
+ 		else
+ 			poked = true;
+ 	}
+ 
++	list_foreach(i, &poke_data_vec[poke_idx], l) {
++		if (i->is_enter != is_enter)
++			continue;
++		if (n_args(tcp) < i->arg_no)
++			continue;
++		if (i->data_len) {
++			unsigned int nwritten =
++				upoken(tcp, tcp->u_arg[i->arg_no - 1],
++				       i->data_len, i->data);
++			if (!nwritten)
++				error_func_msg("Failed to tamper with"
++					       " process %d:"
++					       " couldn't poke",
++					       tcp->pid);
++			else
++				poked = true;
++		}
++	}
++
+ 	if (poked)
+ 		tcp->flags |= TCB_TAMPERED_POKED;
+ }
+diff --git a/src/poke.h b/src/poke.h
+index 6dc16df32..8f453fb7a 100644
+--- a/src/poke.h
++++ b/src/poke.h
+@@ -9,9 +9,12 @@
+ # define STRACE_POKE_H
+ 
+ struct poke_payload {
+-	char *data;		/* data to be injected */
+-	uint16_t data_len;	/* length of the data, max 1024 */
+-	uint8_t arg_no;		/* number of the argument containing the pointer */
++	union {
++		char *data;		/* memory poke: data_len > 0 */
++		kernel_ulong_t arg_val;	/* argument value: data_len == 0 */
++	};
++	uint16_t data_len;	/* "data" length, max 1024; 0 means "arg_val" */
++	uint8_t arg_no;		/* number of the argument */
+ 	uint8_t is_enter;	/* when to poke -- on entering or on exiting */
+ 	struct list_item l;
+ };
+diff --git a/src/strace.c b/src/strace.c
+index 42673741f..8c268bf47 100644
+--- a/src/strace.c
++++ b/src/strace.c
+@@ -522,13 +522,13 @@ Stop condition:\n\
+ Tampering:\n\
+   -e inject=SET[:error=ERRNO|:retval=VALUE][:signal=SIG][:syscall=SYSCALL]\n\
+             [:delay_enter=DELAY][:delay_exit=DELAY]\n\
+-            [:poke_enter=@argN=DATAN,@argM=DATAM...]\n\
+-            [:poke_exit=@argN=DATAN,@argM=DATAM...]\n\
++            [:poke_enter=@argN=DATAN,argN=VAL...]\n\
++            [:poke_exit=@argN=DATAN...]\n\
+             [:when=WHEN],\n\
+   --inject=SET[:error=ERRNO|:retval=VALUE][:signal=SIG][:syscall=SYSCALL]\n\
+            [:delay_enter=DELAY][:delay_exit=DELAY]\n\
+-           [:poke_enter=@argN=DATAN,@argM=DATAM...]\n\
+-           [:poke_exit=@argN=DATAN,@argM=DATAM...]\n\
++           [:poke_enter=@argN=DATAN,argN=VAL...]\n\
++           [:poke_exit=@argN=DATAN...]\n\
+            [:when=WHEN],\n\
+                  perform syscall tampering for the syscalls in SET\n\
+      delay:      microseconds or NUMBER{s|ms|us|ns}\n\
+diff --git a/src/syscall.c b/src/syscall.c
+index 644c13843..529809439 100644
+--- a/src/syscall.c
++++ b/src/syscall.c
+@@ -299,6 +299,7 @@ decode_socket_subcall(struct tcb *tcp)
+ 	for (unsigned int i = 0; i < nargs; ++i)
+ 		tcp->u_arg[i] = (sizeof(uint32_t) == current_wordsize)
+ 				? ((uint32_t *) (void *) buf)[i] : buf[i];
++	tcp->flags |= TCB_DECODED_SUBCALL;
+ }
+ #endif /* SYS_socket_subcall */
+ 
+@@ -338,6 +339,7 @@ decode_ipc_subcall(struct tcb *tcp)
+ 	const unsigned int n = n_args(tcp);
+ 	for (unsigned int i = 0; i < n; ++i)
+ 		tcp->u_arg[i] = tcp->u_arg[i + 1];
++	tcp->flags |= TCB_DECODED_SUBCALL;
+ }
+ #endif /* SYS_ipc_subcall */
+ 
+@@ -457,6 +459,7 @@ static void set_success(struct tcb *, kernel_long_t);
+ static int arch_get_scno(struct tcb *);
+ static int arch_check_scno(struct tcb *);
+ static int arch_set_scno(struct tcb *, kernel_ulong_t);
++static int arch_set_syscall_args(struct tcb *, unsigned int, kernel_ulong_t []);
+ static int arch_get_syscall_args(struct tcb *);
+ static void arch_get_error(struct tcb *, bool);
+ static int arch_set_error(struct tcb *);
+@@ -502,6 +505,8 @@ tamper_with_syscall_entering(struct tcb *tcp, unsigned int *signo)
+ 	if (!recovering(tcp)) {
+ 		if (opts->data.flags & INJECT_F_SIGNAL)
+ 			*signo = opts->data.signo;
++		if (opts->data.flags & INJECT_F_POKE_ENTER)
++			poke_tcb(tcp, opts->data.poke_idx, true);
+ 		if (opts->data.flags & (INJECT_F_ERROR | INJECT_F_RETVAL)) {
+ 			kernel_long_t scno =
+ 				(opts->data.flags & INJECT_F_SYSCALL)
+@@ -524,8 +529,6 @@ tamper_with_syscall_entering(struct tcb *tcp, unsigned int *signo)
+ #endif
+ 			}
+ 		}
+-		if (opts->data.flags & INJECT_F_POKE_ENTER)
+-			poke_tcb(tcp, opts->data.poke_idx, true);
+ 		if (opts->data.flags & INJECT_F_POKE_EXIT)
+ 			tcp->flags |= TCB_INJECT_POKE_EXIT;
+ 		if (opts->data.flags & INJECT_F_DELAY_ENTER)
+@@ -1047,7 +1050,8 @@ void
+ syscall_exiting_finish(struct tcb *tcp)
+ {
+ 	tcp->flags &= ~(TCB_INSYSCALL | TCB_TAMPERED | TCB_INJECT_DELAY_EXIT |
+-			TCB_INJECT_POKE_EXIT | TCB_TAMPERED_DELAYED | TCB_TAMPERED_POKED);
++			TCB_INJECT_POKE_EXIT | TCB_TAMPERED_DELAYED |
++			TCB_TAMPERED_POKED | TCB_DECODED_SUBCALL);
+ 	tcp->sys_func_rval = 0;
+ 	free_tcb_priv_data(tcp);
+ 
+@@ -1125,11 +1129,6 @@ ptrace_syscall_info_is_exit(void)
+ #endif
+ 
+ #include "getregs_old.h"
+-#ifdef HAVE_GETREGS_OLD
+-/* Either getregs_old() or set_regs() */
+-# undef ARCH_MIGHT_USE_SET_REGS
+-# define ARCH_MIGHT_USE_SET_REGS 0
+-#endif
+ 
+ #undef ptrace_getregset_or_getregs
+ #undef ptrace_setregset_or_setregs
+@@ -1206,6 +1205,9 @@ ptrace_setregs(pid_t pid)
+ #endif /* ARCH_REGS_FOR_GETREGSET || ARCH_REGS_FOR_GETREGS */
+ 
+ static long get_regs_error = -1;
++#ifdef HAVE_GETREGS_OLD
++static int use_getregs_old;
++#endif
+ 
+ void
+ clear_regs(struct tcb *tcp)
+@@ -1227,7 +1229,6 @@ get_regs(struct tcb *const tcp)
+ 	 * Try PTRACE_GETREGSET/PTRACE_GETREGS first,
+ 	 * fallback to getregs_old.
+ 	 */
+-	static int use_getregs_old;
+ 	if (use_getregs_old < 0) {
+ 		return get_regs_error = ptrace_getregset_or_getregs(tcp->pid);
+ 	} else if (use_getregs_old == 0) {
+@@ -1586,6 +1587,53 @@ set_scno(struct tcb *tcp, kernel_ulong_t scno)
+ 	return arch_set_scno(tcp, scno);
+ }
+ 
++/*
++ * Returns:
++ * 1: PTRACE_SET_SYSCALL_INFO succeeded
++ * 0: arch_set_syscall_args succeeded
++ * -1: failed
++ */
++int
++set_syscall_args(struct tcb *tcp, unsigned int arg_mask,
++		 kernel_ulong_t args[MAX_ARGS])
++{
++	/*
++	 * Setting syscall arguments on exiting syscall is not supported
++	 * by PTRACE_SET_SYSCALL_INFO and is not properly defined on all
++	 * architectures.
++	 */
++	if (exiting(tcp))
++		return -1;
++
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (arg_mask & (1U << i))
++			args[i] = truncate_kulong_to_current_klongsize(args[i]);
++	}
++
++	int rc;
++	if (ptrace_set_syscall_info_supported &&
++	    ptrace_syscall_info_is_entry()) {
++		for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++			if (arg_mask & (1U << i))
++				ptrace_sci.entry.args[i] = args[i];
++		}
++		const size_t size = sizeof(ptrace_sci);
++		if (ptrace(PTRACE_SET_SYSCALL_INFO, tcp->pid,
++			   (void *) size, &ptrace_sci) != 0)
++			return -1;
++		rc = 1;
++	} else {
++		(void) arch_set_syscall_args;
++		return -1;
++	}
++
++	for (unsigned int i = 0; i < MAX_ARGS; ++i) {
++		if (arg_mask & (1U << i))
++			tcp->u_arg[i] = args[i];
++	}
++	return rc;
++}
++
+ static void
+ set_error(struct tcb *tcp, unsigned long new_error)
+ {
+@@ -1675,6 +1723,7 @@ set_success(struct tcb *tcp, kernel_long_t new_rval)
+ #include "check_scno.c"
+ #include "set_scno.c"
+ #include "get_syscall_args.c"
++#include "set_syscall_args.c"
+ #ifndef ptrace_getregset_or_getregs
+ # include "get_syscall_result.c"
+ #endif

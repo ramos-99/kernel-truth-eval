@@ -1,0 +1,1022 @@
+diff --git a/NEWS b/NEWS
+index 9840b68dfb..bc3ac072f2 100644
+--- a/NEWS
++++ b/NEWS
+@@ -17,6 +17,20 @@ CHANGES WITH 263 in spe:
+         * As mentioned above, systemd-networkd and networkctl have been merged
+           into a single multi-call binary to reduce the installation footprint.
+ 
++        Changes in udev:
++
++        * The device watch implementation behind OPTIONS="watch" has been
++          reimplemented on top of fanotify. Worker processes now add and remove
++          marks on a single fanotify group directly, instead of asking the
++          manager to manage inotify watches, and the manager no longer keeps
++          the watch handle to device ID symlinks in /run/udev/watch/. The
++          fanotify group is stored in the service manager's file descriptor
++          store, and watches set up by a previous inotify based udevd are
++          migrated on the first start. If fanotify cannot be used, udevd falls
++          back to the previous inotify based implementation. The new
++          $SYSTEMD_UDEV_FORCE_INOTIFY_WATCH environment variable may be set to
++          true to force the use of inotify.
++
+ CHANGES WITH 262:
+ 
+         Announcements of Future Feature Removals and Incompatible Changes:
+diff --git a/README.md b/README.md
+index ebcc47421b..3e4b44722e 100644
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,6 @@
++> [!IMPORTANT]
++> Remove this line to confirm you've reviewed this PR before submitting.
++
+ ![Systemd](http://brand.systemd.io/assets/page-logo.png)
+ 
+ System and Service Manager
+diff --git a/docs/BLOCK_DEVICE_LOCKING.md b/docs/BLOCK_DEVICE_LOCKING.md
+index 4067d13485..3442ca62f4 100644
+--- a/docs/BLOCK_DEVICE_LOCKING.md
++++ b/docs/BLOCK_DEVICE_LOCKING.md
+@@ -29,8 +29,9 @@ returns `EAGAIN`), it refrains from processing the device. If it manages to take
+ the lock it is kept for the entire time the device is processed.
+ 
+ Note that `systemd-udevd` also watches all block device nodes it manages for
+-`inotify()` `IN_CLOSE_WRITE` events: whenever such an event is seen, this is
+-used as trigger to re-run the rule-set for the device.
++`fanotify()` `FAN_CLOSE_WRITE` events (or `inotify()` `IN_CLOSE_WRITE` events
++on systems where fanotify cannot be used): whenever such an event is seen, this
++is used as trigger to re-run the rule-set for the device.
+ 
+ These two concepts allow tools such as disk partitioners or file system
+ formatting tools to safely and easily take exclusive ownership of a block
+diff --git a/docs/ENVIRONMENT.md b/docs/ENVIRONMENT.md
+index dbaa2976f5..43d3bbc718 100644
+--- a/docs/ENVIRONMENT.md
++++ b/docs/ENVIRONMENT.md
+@@ -287,6 +287,13 @@ All tools:
+   the worker process is killed by the manager process. Defaults to 10 seconds,
+   maximum allowed is 5 hours.
+ 
++* `$SYSTEMD_UDEV_FORCE_INOTIFY_WATCH=` — Takes a boolean. If true, the udev manager
++  uses inotify instead of fanotify for implementing `OPTIONS="watch"` in udev rules,
++  even if fanotify is usable. By default fanotify is used, with inotify being the
++  fallback if the kernel or the privileges do not allow using fanotify. Marks set in
++  an existing fanotify group, kept in the file descriptor store, are lost when
++  switching to inotify, and are set up again when the devices are processed the next time.
++
+ `udevadm` and `systemd-hwdb`:
+ 
+ * `SYSTEMD_HWDB_UPDATE_BYPASS=` — If set to "1", execution of hwdb updates is skipped
+diff --git a/man/udev.xml b/man/udev.xml
+index 9a76db1ecc..ccfabcde9c 100644
+--- a/man/udev.xml
++++ b/man/udev.xml
+@@ -677,15 +677,16 @@
+                 <varlistentry>
+                   <term><option>watch</option></term>
+                   <listitem>
+-                    <para>Watch the device node with inotify; when the node is
+-                    closed after being opened for writing, a change uevent is
++                    <para>Watch the device node with fanotify (or with inotify, if fanotify is not
++                    available, or if <varname>$SYSTEMD_UDEV_FORCE_INOTIFY_WATCH</varname> is set to
++                    true); when the node is closed after being opened for writing, a change uevent is
+                     synthesized.</para>
+                   </listitem>
+                 </varlistentry>
+                 <varlistentry>
+                   <term><option>nowatch</option></term>
+                   <listitem>
+-                    <para>Disable the watching of a device node with inotify.</para>
++                    <para>Disable the watching of a device node.</para>
+                   </listitem>
+                 </varlistentry>
+                 <varlistentry>
+diff --git a/src/udev/meson.build b/src/udev/meson.build
+index 2806cbbb4d..af558cd46a 100644
+--- a/src/udev/meson.build
++++ b/src/udev/meson.build
+@@ -219,6 +219,9 @@ executables += [
+         udev_test_template + {
+                 'sources' : files('test-udev-node.c'),
+         },
++        udev_test_template + {
++                'sources' : files('test-udev-watch.c'),
++        },
+         udev_test_template + {
+                 'sources' : files('test-udev-rule-runner.c'),
+                 'dependencies' : udev_dependencies + [
+diff --git a/src/udev/test-udev-watch.c b/src/udev/test-udev-watch.c
+new file mode 100644
+index 0000000000..c646e86274
+--- /dev/null
++++ b/src/udev/test-udev-watch.c
+@@ -0,0 +1,187 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++
++#include <fcntl.h>
++#include <sys/fanotify.h>
++#include <sys/stat.h>
++#include <sys/vfs.h>
++#include <unistd.h>
++
++#include "alloc-util.h"
++#include "fd-util.h"
++#include "fs-util.h"
++#include "path-util.h"
++#include "rm-rf.h"
++#include "tests.h"
++#include "tmpfile-util.h"
++#include "udev-manager.h"
++#include "udev-watch.h"
++
++#define TEST_HANDLE_BYTES 12U
++
++#define FID_OFF   sizeof(struct fanotify_event_metadata)
++#define FH_OFF    (FID_OFF + offsetof(struct fanotify_event_info_fid, handle))
++
++/* A metadata record followed by one FID info record, as the kernel generates it. */
++typedef union FakeEvent {
++        struct fanotify_event_metadata metadata;
++        uint8_t raw[FH_OFF + sizeof(struct file_handle) + TEST_HANDLE_BYTES];
++} FakeEvent;
++
++#define FAKE_FID(e) ((struct fanotify_event_info_fid*) ((e)->raw + FID_OFF))
++#define FAKE_FH(e)  ((struct file_handle*) ((e)->raw + FH_OFF))
++
++static void fake_event_init(FakeEvent *e) {
++        zero(*e);
++
++        e->metadata = (struct fanotify_event_metadata) {
++                .event_len = sizeof(FakeEvent),
++                .vers = FANOTIFY_METADATA_VERSION,
++                .metadata_len = sizeof(struct fanotify_event_metadata),
++                .mask = FAN_CLOSE_WRITE,
++                .fd = FAN_NOFD,
++        };
++
++        struct fanotify_event_info_fid *fid = FAKE_FID(e);
++        fid->hdr.info_type = FAN_EVENT_INFO_TYPE_FID;
++        fid->hdr.len = sizeof(FakeEvent) - FID_OFF;
++        fid->fsid.val[0] = 0x1234;
++        fid->fsid.val[1] = 0x5678;
++
++        struct file_handle *fh = FAKE_FH(e);
++        fh->handle_bytes = TEST_HANDLE_BYTES;
++        fh->handle_type = 1;
++        for (size_t i = 0; i < TEST_HANDLE_BYTES; i++)
++                fh->f_handle[i] = i + 1;
++}
++
++TEST(fanotify_event_get_fid) {
++        FakeEvent e;
++        __kernel_fsid_t fsid;
++        const struct file_handle *fh;
++
++        fake_event_init(&e);
++        ASSERT_OK(fanotify_event_get_fid(&e.metadata, &fsid, &fh));
++        ASSERT_EQ(fsid.val[0], 0x1234);
++        ASSERT_EQ(fsid.val[1], 0x5678);
++        ASSERT_EQ(fh->handle_bytes, TEST_HANDLE_BYTES);
++        ASSERT_EQ(fh->handle_type, 1);
++        ASSERT_EQ(fh->f_handle[0], 1U);
++        ASSERT_EQ(fh->f_handle[TEST_HANDLE_BYTES - 1], TEST_HANDLE_BYTES);
++}
++
++TEST(fanotify_event_get_fid_invalid) {
++        FakeEvent e;
++        __kernel_fsid_t fsid;
++        const struct file_handle *fh;
++
++        /* No info record at all. */
++        fake_event_init(&e);
++        e.metadata.event_len = sizeof(struct fanotify_event_metadata);
++        ASSERT_ERROR(fanotify_event_get_fid(&e.metadata, &fsid, &fh), ENODATA);
++
++        /* Unknown record type is skipped. */
++        fake_event_init(&e);
++        FAKE_FID(&e)->hdr.info_type = FAN_EVENT_INFO_TYPE_ERROR;
++        ASSERT_ERROR(fanotify_event_get_fid(&e.metadata, &fsid, &fh), ENODATA);
++
++        /* Handle claims to be larger than the record. */
++        fake_event_init(&e);
++        FAKE_FH(&e)->handle_bytes = TEST_HANDLE_BYTES + 1;
++        ASSERT_ERROR(fanotify_event_get_fid(&e.metadata, &fsid, &fh), EBADMSG);
++
++        /* Record claims to be larger than the event. */
++        fake_event_init(&e);
++        FAKE_FID(&e)->hdr.len += 4;
++        ASSERT_ERROR(fanotify_event_get_fid(&e.metadata, &fsid, &fh), EBADMSG);
++
++        /* Record too short to contain a handle header. */
++        fake_event_init(&e);
++        FAKE_FID(&e)->hdr.len = sizeof(struct fanotify_event_info_header);
++        ASSERT_ERROR(fanotify_event_get_fid(&e.metadata, &fsid, &fh), EBADMSG);
++
++        /* Record with zero length must not loop forever. */
++        fake_event_init(&e);
++        FAKE_FID(&e)->hdr.len = 0;
++        ASSERT_ERROR(fanotify_event_get_fid(&e.metadata, &fsid, &fh), EBADMSG);
++
++        /* Bogus metadata_len. */
++        fake_event_init(&e);
++        e.metadata.metadata_len = e.metadata.event_len + 1;
++        ASSERT_ERROR(fanotify_event_get_fid(&e.metadata, &fsid, &fh), EBADMSG);
++}
++
++TEST(force_inotify_env) {
++        ASSERT_OK_ERRNO(unsetenv("SYSTEMD_UDEV_FORCE_INOTIFY_WATCH"));
++        ASSERT_FALSE(udev_watch_inotify_forced());
++
++        ASSERT_OK_ERRNO(setenv("SYSTEMD_UDEV_FORCE_INOTIFY_WATCH", "1", /* overwrite= */ true));
++        ASSERT_TRUE(udev_watch_inotify_forced());
++
++        ASSERT_OK_ERRNO(setenv("SYSTEMD_UDEV_FORCE_INOTIFY_WATCH", "no", /* overwrite= */ true));
++        ASSERT_FALSE(udev_watch_inotify_forced());
++
++        ASSERT_OK_ERRNO(setenv("SYSTEMD_UDEV_FORCE_INOTIFY_WATCH", "garbage", /* overwrite= */ true));
++        ASSERT_FALSE(udev_watch_inotify_forced());
++
++        ASSERT_OK_ERRNO(unsetenv("SYSTEMD_UDEV_FORCE_INOTIFY_WATCH"));
++}
++
++TEST(manager_init_fanotify_fd_store) {
++        _cleanup_(manager_freep) Manager *manager = ASSERT_PTR(manager_new());
++
++        /* A fd received from the fd store is taken as is, a second one is refused. */
++        int fd = ASSERT_OK_ERRNO(open("/dev/null", O_RDONLY|O_CLOEXEC));
++        ASSERT_OK_ZERO(manager_init_fanotify(manager, fd));
++        ASSERT_EQ(manager->fanotify_fd, fd);
++
++        _cleanup_close_ int fd2 = ASSERT_OK_ERRNO(open("/dev/null", O_RDONLY|O_CLOEXEC));
++        ASSERT_ERROR(manager_init_fanotify(manager, fd2), EALREADY);
++        ASSERT_EQ(manager->fanotify_fd, fd);
++
++        /* An existing group is reused rather than recreated. */
++        ASSERT_OK_ZERO(manager_init_fanotify(manager, -EBADF));
++        ASSERT_EQ(manager->fanotify_fd, fd);
++}
++
++TEST(fanotify_real_event) {
++        _cleanup_(rm_rf_physical_and_freep) char *t = NULL;
++        _cleanup_close_ int fd = -EBADF;
++
++        /* Needs privileges and a file system supporting file handles, skip otherwise. */
++        fd = fanotify_init(FAN_CLOEXEC | FAN_NONBLOCK | FAN_CLASS_NOTIF | FAN_REPORT_FID, O_RDONLY);
++        if (fd < 0) {
++                log_tests_skipped_errno(errno, "fanotify_init() failed");
++                return;
++        }
++
++        ASSERT_OK(mkdtemp_malloc("/tmp/test-udev-watch-XXXXXX", &t));
++        _cleanup_free_ char *p = ASSERT_PTR(path_join(t, "file"));
++        ASSERT_OK(touch(p));
++
++        if (fanotify_mark(fd, FAN_MARK_ADD | FAN_MARK_DONT_FOLLOW, FAN_CLOSE_WRITE, AT_FDCWD, p) < 0) {
++                log_tests_skipped_errno(errno, "fanotify_mark() failed");
++                return;
++        }
++
++        int wfd = ASSERT_OK_ERRNO(open(p, O_WRONLY|O_CLOEXEC));
++        ASSERT_EQ(write(wfd, "x", 1), 1);
++        safe_close(wfd);
++
++        union {
++                struct fanotify_event_metadata metadata;
++                uint8_t raw[4096];
++        } buffer;
++        ssize_t l = ASSERT_OK_ERRNO(read(fd, &buffer, sizeof(buffer)));
++        ASSERT_GE((size_t) l, sizeof(struct fanotify_event_metadata));
++        ASSERT_TRUE(FLAGS_SET(buffer.metadata.mask, FAN_CLOSE_WRITE));
++
++        __kernel_fsid_t fsid;
++        const struct file_handle *fh;
++        ASSERT_OK(fanotify_event_get_fid(&buffer.metadata, &fsid, &fh));
++
++        /* Removing the mark again must work and a second removal reports ENOENT. */
++        ASSERT_OK_ERRNO(fanotify_mark(fd, FAN_MARK_REMOVE, FAN_CLOSE_WRITE, AT_FDCWD, p));
++        ASSERT_ERROR_ERRNO(fanotify_mark(fd, FAN_MARK_REMOVE, FAN_CLOSE_WRITE, AT_FDCWD, p), ENOENT);
++}
++
++DEFINE_TEST_MAIN(LOG_DEBUG);
+diff --git a/src/udev/udev-manager.c b/src/udev/udev-manager.c
+index 2c2b043d8a..d207740d30 100644
+--- a/src/udev/udev-manager.c
++++ b/src/udev/udev-manager.c
+@@ -159,6 +159,7 @@ Manager* manager_free(Manager *manager) {
+         sd_event_source_unref(manager->requeue_locked_events_timer_event_source);
+ 
+         safe_close(manager->inotify_fd);
++        safe_close(manager->fanotify_fd);
+ 
+         free(manager->worker_notify_socket_path);
+ 
+@@ -167,6 +168,7 @@ Manager* manager_free(Manager *manager) {
+         sd_varlink_server_unref(manager->varlink_server);
+ 
+         sd_event_source_unref(manager->inotify_event);
++        sd_event_source_unref(manager->fanotify_event);
+         set_free(manager->synthesize_change_child_event_sources);
+         set_free(manager->synthesized_events);
+         sd_event_source_unref(manager->synthesized_events_clear_event_source);
+@@ -192,6 +194,7 @@ Manager* manager_new(void) {
+ 
+         *manager = (Manager) {
+                 .inotify_fd = -EBADF,
++                .fanotify_fd = -EBADF,
+                 .config_by_udev_conf = UDEV_CONFIG_INIT,
+                 .config_by_command = UDEV_CONFIG_INIT,
+                 .config_by_kernel = UDEV_CONFIG_INIT,
+@@ -265,9 +268,11 @@ void manager_exit(Manager *manager) {
+         manager->varlink_server = sd_varlink_server_unref(manager->varlink_server);
+         (void) manager_serialize_config(manager);
+ 
+-        /* Disable the event source, but do not close the inotify fd here, as we may still receive
+-         * notification messages about requests to add or remove inotify watches. */
++        /* Disable the event sources, but do not close the inotify fd here, as we may still receive
++         * notification messages about requests to add or remove inotify watches. Similarly, keep the
++         * fanotify fd, so that it can be passed to the next invocation through the fd store. */
+         manager->inotify_event = sd_event_source_disable_unref(manager->inotify_event);
++        manager->fanotify_event = sd_event_source_disable_unref(manager->fanotify_event);
+ 
+         /* Disable the device monitor but do not free device monitor, as it may be used when a worker failed,
+          * and the manager needs to broadcast the kernel event assigned to the worker to libudev listeners.
+@@ -546,6 +551,7 @@ static int worker_spawn(Manager *manager, Event *event) {
+                         .rules = TAKE_PTR(manager->rules),
+                         .config = manager->config,
+                         .manager_pid = manager_pid,
++                        .fanotify_fd = manager->fanotify_fd,
+                 };
+ 
+                 if (manager->workers_cgroup) {
+@@ -1292,7 +1298,9 @@ static int on_post_exit(Manager *manager) {
+ 
+         (void) manager_serialize_events(manager);
+ 
+-        udev_watch_dump();
++        if (manager->inotify_fd >= 0)
++                udev_watch_dump();
++
+         return sd_event_exit(manager->event, 0);
+ }
+ 
+@@ -1446,6 +1454,8 @@ static int manager_listen_fds(Manager *manager, int *ret_varlink_fd) {
+                         r = manager_init_device_monitor(manager, fd);
+                 else if (streq(names[i], "inotify"))
+                         r = manager_init_inotify(manager, fd);
++                else if (streq(names[i], "fanotify"))
++                        r = manager_init_fanotify(manager, fd);
+                 else if (streq(names[i], "config-serialization"))
+                         r = manager_deserialize_config(manager, &fd);
+                 else if (streq(names[i], "event-serialization"))
+@@ -1511,7 +1521,7 @@ int manager_main(Manager *manager) {
+         if (r < 0)
+                 return r;
+ 
+-        r = manager_start_inotify(manager);
++        r = manager_start_watch(manager);
+         if (r < 0)
+                 return r;
+ 
+diff --git a/src/udev/udev-manager.h b/src/udev/udev-manager.h
+index fd7b6bafd2..a8b7274105 100644
+--- a/src/udev/udev-manager.h
++++ b/src/udev/udev-manager.h
+@@ -57,6 +57,8 @@ typedef struct Manager {
+         /* used by udev-watch */
+         int inotify_fd;
+         sd_event_source *inotify_event;
++        int fanotify_fd;
++        sd_event_source *fanotify_event;
+         Set *synthesize_change_child_event_sources;
+         Set *synthesized_events;
+         sd_event_source *synthesized_events_clear_event_source;
+diff --git a/src/udev/udev-watch.c b/src/udev/udev-watch.c
+index 36b640222e..aa8b85ea0e 100644
+--- a/src/udev/udev-watch.c
++++ b/src/udev/udev-watch.c
+@@ -4,7 +4,11 @@
+  * Copyright © 2009 Scott James Remnant <scott@netsplit.com>
+  */
+ 
++#include <fcntl.h>
++#include <sys/fanotify.h>
+ #include <sys/signalfd.h>
++#include <sys/stat.h>
++#include <sys/vfs.h>
+ #include <sys/wait.h>
+ #include <unistd.h>
+ 
+@@ -13,6 +17,7 @@
+ #include "daemon-util.h"
+ #include "device-util.h"
+ #include "dirent-util.h"
++#include "env-util.h"
+ #include "errno-util.h"
+ #include "event-util.h"
+ #include "fd-util.h"
+@@ -354,12 +359,341 @@ static int udev_watch_restore(Manager *manager) {
+                         continue;
+                 }
+ 
+-                (void) manager_add_watch(manager, dev);
++                if (manager->fanotify_fd >= 0)
++                        (void) udev_watch_fanotify_add(manager->fanotify_fd, dev);
++                else
++                        (void) manager_add_watch(manager, dev);
+         }
+ 
+         return 0;
+ }
+ 
++int udev_watch_fanotify_add(int fanotify_fd, sd_device *dev) {
++        const char *devnode;
++        int r;
++
++        assert(fanotify_fd >= 0);
++        assert(dev);
++
++        r = sd_device_get_devname(dev, &devnode);
++        if (r == -ENOENT)
++                return 0; /* No device node, nothing to watch. */
++        if (r < 0)
++                return log_device_debug_errno(dev, r, "Failed to get device node: %m");
++
++        log_device_debug(dev, "Adding fanotify mark on '%s'", devnode);
++        if (fanotify_mark(fanotify_fd, FAN_MARK_ADD | FAN_MARK_DONT_FOLLOW, FAN_CLOSE_WRITE, AT_FDCWD, devnode) < 0) {
++                if (ERRNO_IS_DEVICE_ABSENT(errno))
++                        return log_device_debug_errno(dev, errno, "Device node '%s' is already gone, ignoring: %m", devnode);
++
++                return log_device_debug_errno(dev, errno, "Failed to mark device node '%s': %m", devnode);
++        }
++
++        return 0;
++}
++
++int udev_watch_fanotify_remove(int fanotify_fd, sd_device *dev) {
++        const char *devnode;
++        int r;
++
++        assert(fanotify_fd >= 0);
++        assert(dev);
++
++        r = sd_device_get_devname(dev, &devnode);
++        if (r == -ENOENT)
++                return 0;
++        if (r < 0)
++                return log_device_debug_errno(dev, r, "Failed to get device node: %m");
++
++        log_device_debug(dev, "Removing fanotify mark from '%s'", devnode);
++
++        /* ENOENT here means either the device node is already gone (which implicitly dropped the mark), or
++         * the node was not marked in the first place. Both are fine. */
++        if (fanotify_mark(fanotify_fd, FAN_MARK_REMOVE | FAN_MARK_DONT_FOLLOW, FAN_CLOSE_WRITE, AT_FDCWD, devnode) < 0 &&
++            !ERRNO_IS_DEVICE_ABSENT(errno) && errno != ENOENT)
++                return log_device_debug_errno(dev, errno, "Failed to remove mark from device node '%s': %m", devnode);
++
++        return 0;
++}
++
++int fanotify_event_get_fid(
++                const struct fanotify_event_metadata *m,
++                __kernel_fsid_t *ret_fsid,
++                const struct file_handle **ret_handle) {
++
++        assert(m);
++        assert(ret_fsid);
++        assert(ret_handle);
++
++        /* Extracts the filesystem ID and file handle of the object an event (in FAN_REPORT_FID mode) was
++         * generated for. The caller must have validated that the event fits in the received buffer. */
++
++        if (m->metadata_len < sizeof(struct fanotify_event_metadata) || m->event_len < m->metadata_len)
++                return -EBADMSG;
++
++        size_t off = m->metadata_len;
++        while (m->event_len - off >= sizeof(struct fanotify_event_info_header)) {
++                const struct fanotify_event_info_header *h =
++                        (const struct fanotify_event_info_header*) ((const uint8_t*) m + off);
++
++                if (h->len < sizeof(*h) || h->len > m->event_len - off)
++                        return -EBADMSG;
++
++                if (h->info_type == FAN_EVENT_INFO_TYPE_FID) {
++                        const struct fanotify_event_info_fid *fid = (const struct fanotify_event_info_fid*) h;
++
++                        if (h->len < offsetof(struct fanotify_event_info_fid, handle) + sizeof(struct file_handle))
++                                return -EBADMSG;
++
++                        const struct file_handle *fh = (const struct file_handle*) fid->handle;
++                        size_t avail = h->len - offsetof(struct fanotify_event_info_fid, handle) - sizeof(struct file_handle);
++                        if (fh->handle_bytes > avail)
++                                return -EBADMSG;
++
++                        *ret_fsid = fid->fsid;
++                        *ret_handle = fh;
++                        return 0;
++                }
++
++                off += h->len;
++        }
++
++        return -ENODATA;
++}
++
++static int device_new_from_file_handle(sd_device **ret, const __kernel_fsid_t *fsid, const struct file_handle *fh) {
++        assert(ret);
++        assert(fsid);
++        assert(fh);
++
++        /* The marks are only ever placed on device nodes, which live on /dev/. Use that to resolve the
++         * handle. Note, opening with O_PATH does not open the device itself, hence does not have any side
++         * effects like media change checks or triggering another close-after-write event. */
++
++        _cleanup_close_ int mount_fd = RET_NERRNO(open("/dev", O_PATH | O_DIRECTORY | O_CLOEXEC));
++        if (mount_fd < 0)
++                return mount_fd;
++
++        struct statfs sfs;
++        if (fstatfs(mount_fd, &sfs) < 0)
++                return -errno;
++
++        if (memcmp(fsid, &sfs.f_fsid, sizeof(__kernel_fsid_t)) != 0)
++                return -ESTALE;
++
++        _cleanup_close_ int fd = RET_NERRNO(open_by_handle_at(mount_fd, (struct file_handle*) fh, O_PATH | O_CLOEXEC));
++        if (fd < 0)
++                return fd;
++
++        struct stat st;
++        if (fstat(fd, &st) < 0)
++                return -errno;
++
++        if (!S_ISBLK(st.st_mode) && !S_ISCHR(st.st_mode))
++                return -ENODEV;
++
++        return sd_device_new_from_devnum(ret, S_ISBLK(st.st_mode) ? 'b' : 'c', st.st_rdev);
++}
++
++static int manager_process_fanotify(Manager *manager, const struct fanotify_event_metadata *m) {
++        int r;
++
++        assert(manager);
++        assert(m);
++
++        /* In case the kernel passed us a file descriptor we did not ask for, do not leak it. */
++        _cleanup_close_ int fd = m->fd >= 0 ? m->fd : -EBADF;
++
++        if (FLAGS_SET(m->mask, FAN_Q_OVERFLOW)) {
++                log_warning("fanotify event queue overflowed, some close-after-write events of watched devices may be lost.");
++                return 0;
++        }
++
++        if (!FLAGS_SET(m->mask, FAN_CLOSE_WRITE))
++                return 0;
++
++        __kernel_fsid_t fsid;
++        const struct file_handle *fh;
++        r = fanotify_event_get_fid(m, &fsid, &fh);
++        if (r < 0)
++                return log_debug_errno(r, "Failed to get file handle from fanotify event, ignoring: %m");
++
++        _cleanup_(sd_device_unrefp) sd_device *dev = NULL;
++        r = device_new_from_file_handle(&dev, &fsid, fh);
++        if (r < 0) /* Device may be removed just after closed. */
++                return log_debug_errno(r, "Failed to create sd_device object from fanotify event, ignoring: %m");
++
++        log_device_debug(dev, "Received fanotify close-write event.");
++
++        (void) manager_create_queue_file(manager);
++        (void) manager_requeue_locked_events_by_device(manager, dev);
++        (void) synthesize_change(manager, dev);
++        return 0;
++}
++
++static int on_fanotify(sd_event_source *s, int fd, uint32_t revents, void *userdata) {
++        Manager *manager = ASSERT_PTR(userdata);
++
++        assert(fd >= 0);
++
++        union {
++                struct fanotify_event_metadata metadata;
++                uint8_t raw[16 * 1024];
++        } buffer;
++
++        ssize_t l = read(fd, &buffer, sizeof(buffer));
++        if (l < 0) {
++                if (ERRNO_IS_TRANSIENT(errno))
++                        return 0;
++
++                return log_error_errno(errno, "Failed to read fanotify fd: %m");
++        }
++
++        size_t left = l;
++        const struct fanotify_event_metadata *m = &buffer.metadata;
++        while (left >= sizeof(struct fanotify_event_metadata) &&
++               m->event_len >= sizeof(struct fanotify_event_metadata) &&
++               m->event_len <= left) {
++
++                if (m->vers != FANOTIFY_METADATA_VERSION)
++                        return log_error_errno(SYNTHETIC_ERRNO(EPROTO),
++                                               "Unexpected fanotify metadata version %u, expected %u.",
++                                               m->vers, (unsigned) FANOTIFY_METADATA_VERSION);
++
++                (void) manager_process_fanotify(manager, m);
++
++                left -= m->event_len;
++                m = (const struct fanotify_event_metadata*) ((const uint8_t*) m + m->event_len);
++        }
++
++        return 0;
++}
++
++static int fanotify_probe(int fd) {
++        assert(fd >= 0);
++
++        /* Verify that we can place marks in FID mode on the file system where device nodes live. */
++
++        if (fanotify_mark(fd, FAN_MARK_ADD | FAN_MARK_DONT_FOLLOW, FAN_CLOSE_WRITE, AT_FDCWD, "/dev") < 0)
++                return -errno;
++
++        (void) fanotify_mark(fd, FAN_MARK_REMOVE | FAN_MARK_DONT_FOLLOW, FAN_CLOSE_WRITE, AT_FDCWD, "/dev");
++        return 0;
++}
++
++int manager_init_fanotify(Manager *manager, int fd) {
++        int r;
++
++        assert(manager);
++
++        /* This takes passed file descriptor on success. Returns > 0 if a new fanotify group was created,
++         * and 0 if the fd was taken from the fd store or an existing group is reused. */
++
++        if (fd >= 0) {
++                if (manager->fanotify_fd >= 0)
++                        return log_warning_errno(SYNTHETIC_ERRNO(EALREADY), "Received multiple fanotify fd (%i), ignoring.", fd);
++
++                log_debug("Received fanotify fd (%i) from service manager.", fd);
++                manager->fanotify_fd = fd;
++                return 0;
++        }
++
++        if (manager->fanotify_fd >= 0)
++                return 0;
++
++        /* FAN_REPORT_FID makes the kernel report a file handle instead of opening the device node for us in
++         * udevd, which would have side effects on the device. */
++        _cleanup_close_ int new_fd = RET_NERRNO(fanotify_init(FAN_CLOEXEC | FAN_NONBLOCK | FAN_CLASS_NOTIF | FAN_REPORT_FID, O_RDONLY));
++        if (new_fd < 0)
++                return log_debug_errno(new_fd, "Failed to create fanotify group: %m");
++
++        r = fanotify_probe(new_fd);
++        if (r < 0)
++                return log_debug_errno(r, "fanotify is not usable on /dev/: %m");
++
++        log_debug("Initialized new fanotify group.");
++        manager->fanotify_fd = TAKE_FD(new_fd);
++        return 1;
++}
++
++static int manager_start_fanotify(Manager *manager, bool is_new) {
++        int r;
++
++        assert(manager);
++        assert(manager->event);
++        assert(manager->fanotify_fd >= 0);
++
++        bool received_inotify = manager->inotify_fd >= 0;
++
++        if (received_inotify) {
++                /* The previous invocation was inotify based. Drop its fd (which also drops all its watches,
++                 * and removes the fd from the fd store), and migrate the watches below. */
++                log_debug("Migrating inotify watches of previous invocation to fanotify.");
++                manager->inotify_fd = close_and_notify_warn(manager->inotify_fd, "inotify");
++        }
++
++        if (is_new || received_inotify) {
++                log_debug("Restoring watches of previous invocation.");
++                (void) udev_watch_restore(manager);
++        }
++
++        if (is_new) {
++                r = notify_push_fd(manager->fanotify_fd, "fanotify");
++                if (r < 0)
++                        log_warning_errno(r, "Failed to push fanotify fd to service manager, ignoring: %m");
++                else
++                        log_debug("Pushed fanotify fd to service manager.");
++        }
++
++        _cleanup_(sd_event_source_unrefp) sd_event_source *s = NULL;
++        r = sd_event_add_io(manager->event, &s, manager->fanotify_fd, EPOLLIN, on_fanotify, manager);
++        if (r < 0)
++                return log_error_errno(r, "Failed to create fanotify event source: %m");
++
++        r = sd_event_source_set_priority(s, EVENT_PRIORITY_INOTIFY_WATCH);
++        if (r < 0)
++                return log_error_errno(r, "Failed to set priority to fanotify event source: %m");
++
++        (void) sd_event_source_set_description(s, "manager-fanotify");
++
++        manager->fanotify_event = TAKE_PTR(s);
++        return 0;
++}
++
++bool udev_watch_inotify_forced(void) {
++        int r = secure_getenv_bool("SYSTEMD_UDEV_FORCE_INOTIFY_WATCH");
++        if (r < 0 && r != -ENXIO)
++                log_debug_errno(r, "Failed to parse $SYSTEMD_UDEV_FORCE_INOTIFY_WATCH, ignoring: %m");
++
++        return r > 0;
++}
++
++int manager_start_watch(Manager *manager) {
++        int r;
++
++        assert(manager);
++
++        if (udev_watch_inotify_forced()) {
++                log_debug("Use of inotify for device watch is forced by $SYSTEMD_UDEV_FORCE_INOTIFY_WATCH.");
++
++                if (manager->fanotify_fd >= 0) {
++                        /* Marks set in the group are lost, they get re-established when the devices are
++                         * processed the next time. */
++                        manager->fanotify_fd = close_and_notify_warn(manager->fanotify_fd, "fanotify");
++                }
++        } else {
++                /* Nothing destructive is done before the group is known to be usable, so that we can fall
++                 * back to inotify, including watches that an older udevd may have left. */
++                r = manager_init_fanotify(manager, -EBADF);
++                if (r >= 0)
++                        return manager_start_fanotify(manager, /* is_new= */ r > 0);
++
++                log_info_errno(r, "Failed to use fanotify for device watch, falling back to inotify: %m");
++        }
++
++        return manager_start_inotify(manager);
++}
++
+ int manager_init_inotify(Manager *manager, int fd) {
+         int r;
+ 
+@@ -673,6 +1007,9 @@ int udev_watch_begin(UdevWorker *worker, sd_device *dev) {
+         if (device_for_action(dev, SD_DEVICE_REMOVE))
+                 return 0;
+ 
++        if (worker->fanotify_fd >= 0)
++                return udev_watch_fanotify_add(worker->fanotify_fd, dev);
++
+         return notify_and_wait_signal(worker, dev, "INOTIFY_WATCH_ADD=1");
+ }
+ 
+@@ -680,5 +1017,8 @@ int udev_watch_end(UdevWorker *worker, sd_device *dev) {
+         assert(worker);
+         assert(dev);
+ 
++        if (worker->fanotify_fd >= 0)
++                return udev_watch_fanotify_remove(worker->fanotify_fd, dev);
++
+         return notify_and_wait_signal(worker, dev, "INOTIFY_WATCH_REMOVE=1");
+ }
+diff --git a/src/udev/udev-watch.h b/src/udev/udev-watch.h
+index 821f5ca20b..e6e6d18df4 100644
+--- a/src/udev/udev-watch.h
++++ b/src/udev/udev-watch.h
+@@ -1,15 +1,30 @@
+ /* SPDX-License-Identifier: GPL-2.0-or-later */
+ #pragma once
+ 
++#include <fcntl.h>
++#include <sys/fanotify.h>
++
+ #include "udev-forward.h"
+ 
+ void udev_watch_dump(void);
+ 
++/* Selects and starts the device watch backend: fanotify if usable, otherwise inotify. */
++bool udev_watch_inotify_forced(void);
++int manager_start_watch(Manager *manager);
++
+ int manager_init_inotify(Manager *manager, int fd);
+ int manager_start_inotify(Manager *manager);
++int manager_init_fanotify(Manager *manager, int fd);
+ 
+ int manager_add_watch(Manager *manager, sd_device *dev);
+ int manager_remove_watch(Manager *manager, sd_device *dev);
+ 
++int udev_watch_fanotify_add(int fanotify_fd, sd_device *dev);
++int udev_watch_fanotify_remove(int fanotify_fd, sd_device *dev);
++int fanotify_event_get_fid(
++                const struct fanotify_event_metadata *m,
++                __kernel_fsid_t *ret_fsid,
++                const struct file_handle **ret_handle);
++
+ int udev_watch_begin(UdevWorker *worker, sd_device *dev);
+ int udev_watch_end(UdevWorker *worker, sd_device *dev);
+diff --git a/src/udev/udev-worker.c b/src/udev/udev-worker.c
+index a0c95d2ce3..186507ea66 100644
+--- a/src/udev/udev-worker.c
++++ b/src/udev/udev-worker.c
+@@ -217,7 +217,7 @@ static int worker_process_device(UdevWorker *worker, sd_device *dev) {
+         /* Disable watch during event processing. */
+         r = udev_watch_end(worker, dev);
+         if (r < 0)
+-                log_device_warning_errno(dev, r, "Failed to remove inotify watch, ignoring: %m");
++                log_device_warning_errno(dev, r, "Failed to remove device watch, ignoring: %m");
+ 
+         _cleanup_(udev_event_unrefp) UdevEvent *udev_event = udev_event_new(dev, worker, EVENT_UDEV_WORKER);
+         if (!udev_event)
+@@ -240,7 +240,7 @@ static int worker_process_device(UdevWorker *worker, sd_device *dev) {
+         if (udev_event->inotify_watch) {
+                 r = udev_watch_begin(worker, dev);
+                 if (r < 0)
+-                        log_device_warning_errno(dev, r, "Failed to add inotify watch, ignoring: %m");
++                        log_device_warning_errno(dev, r, "Failed to add device watch, ignoring: %m");
+         }
+ 
+         /* Finalize database. But do not re-create database on remove, which has been already removed in
+diff --git a/src/udev/udev-worker.h b/src/udev/udev-worker.h
+index fa67d60b5f..09f2dbfe28 100644
+--- a/src/udev/udev-worker.h
++++ b/src/udev/udev-worker.h
+@@ -18,6 +18,10 @@ typedef struct UdevWorker {
+         UdevConfig config;
+ 
+         pid_t manager_pid;
++
++        /* The fanotify group owned by the manager. When >= 0, the worker adds/removes marks directly,
++         * otherwise it asks the manager to manage inotify watches. Borrowed, not closed. */
++        int fanotify_fd;
+ } UdevWorker;
+ 
+ void udev_worker_done(UdevWorker *worker);
+diff --git a/src/udev/udevadm-info.c b/src/udev/udevadm-info.c
+index a4fd2ccd7e..9eeaf40be7 100644
+--- a/src/udev/udevadm-info.c
++++ b/src/udev/udevadm-info.c
+@@ -716,7 +716,8 @@ static int cleanup_db(void) {
+         if (dir4)
+                 cleanup_dir(dir4, 0, 2);
+ 
+-        /* Do not remove /run/udev/watch. It will be handled by udevd well on restart.
++        /* Do not remove /run/udev/watch. It will be handled by udevd well on restart (it is only used by the
++         * inotify based device watch, and migrated to fanotify if possible).
+          * And should not be removed by external program when udevd is running. */
+ 
+         return 0;
+diff --git a/test/units/TEST-17-UDEV.watch.sh b/test/units/TEST-17-UDEV.watch.sh
+index 189a2d5561..7c296db19f 100755
+--- a/test/units/TEST-17-UDEV.watch.sh
++++ b/test/units/TEST-17-UDEV.watch.sh
+@@ -22,7 +22,29 @@ function check_validity() {
+     done
+ }
+ 
++# Writes nothing to the device, but opens and closes it for writing, which must make udevd synthesize a
++# 'change' event if the device is watched.
++function check_synthesized_change() {
++    local monitor_log pid fd
++
++    monitor_log="$(mktemp)"
++    udevadm monitor --udev --subsystem-match=block --property >"$monitor_log" &
++    pid=$!
++    sleep 1
++
++    exec {fd}>>/dev/sda
++    exec {fd}>&-
++
++    timeout 30 bash -c "until grep -q -e '^ACTION=change' '$monitor_log'; do sleep .5; done"
++    kill "$pid" || :
++    wait "$pid" || :
++    rm -f "$monitor_log"
++}
++
++# $1: "fanotify" or "inotify", the backend expected to be in use.
+ function check() {
++    local backend="${1:?}"
++
+     for _ in {1..2}; do
+         systemctl reset-failed systemd-udevd.service
+         systemctl restart systemd-udevd.service
+@@ -32,34 +54,50 @@ function check() {
+         # Also rotate journal to make expected journal entries in an archived journal file.
+         journalctl --rotate
+ 
+-        # Check if the inotify watch fd is received from fd store.
+-        journalctl -n 1 -q -u systemd-udevd.service --invocation=0 --grep 'Received inotify fd \(\d+\) from service manager.'
++        # Check if the watch fd is received from fd store.
++        journalctl -n 1 -q -u systemd-udevd.service --invocation=0 --grep "Received $backend fd \\(\\d+\\) from service manager."
+ 
+         # Check if there is no broken symlink chain.
+         assert_eq "$(journalctl -n 1 -q -u systemd-udevd.service --invocation=0 --grep 'Found broken inotify watch' || :)" ""
+ 
+-        check_validity 1
++        if [[ "$backend" == inotify ]]; then
++            check_validity 1
++        else
++            # The fanotify backend does not keep any state in /run/udev/watch/.
++            test ! -e /run/udev/watch
++        fi
+ 
+         for _ in {1..2}; do
+             udevadm trigger -w --action add --subsystem-match=block
+-            check_validity
++            if [[ "$backend" == inotify ]]; then check_validity; fi
+         done
+ 
+         for _ in {1..2}; do
+             udevadm trigger -w --action change --subsystem-match=block
+-            check_validity
++            if [[ "$backend" == inotify ]]; then check_validity; fi
+         done
++
++        check_synthesized_change
+     done
+ }
+ 
+-# Check if the first invocation (should be in initrd) pushed the inotify fd to fdstore,
++# Determine the backend in use. fanotify is preferred, and inotify is the fallback if fanotify cannot be used
++# (e.g. unsupported by the kernel or the file system, or insufficient privileges). The fallback is logged at
++# info level.
++if journalctl -b -q -u systemd-udevd.service --grep 'falling back to inotify' >/dev/null; then
++    BACKEND=inotify
++else
++    BACKEND=fanotify
++fi
++
++# Check if the first invocation (should be in initrd) pushed the fd to fdstore,
+ # and the next invocation gained the fd from service manager.
+-# TNote the service may be started without generating debugging logs. Let's check failure log.
+-if ! journalctl -n 1 -q -u systemd-udevd.service --invocation=1 --grep 'Pushed inotify fd to service manager.'; then
+-    assert_eq "$(journalctl -n 1 -q -u systemd-udevd.service --invocation=1 --grep 'Failed to push inotify fd to service manager.' || :)" ""
++# Note the service may be started without generating debugging logs. Let's check failure log.
++if ! journalctl -n 1 -q -u systemd-udevd.service --invocation=1 --grep "Pushed $BACKEND fd to service manager."; then
++    assert_eq "$(journalctl -n 1 -q -u systemd-udevd.service --invocation=1 --grep "Failed to push $BACKEND fd to service manager." || :)" ""
+ fi
+-if ! journalctl -n 1 -q -u systemd-udevd.service --invocation=2 --grep 'Received inotify fd \(\d+\) from service manager.'; then
+-    assert_eq "$(journalctl -n 1 -q -u systemd-udevd.service --invocation=2 --grep 'Pushed inotify fd to service manager.' || :)" ""
++if ! journalctl -n 1 -q -u systemd-udevd.service --invocation=2 --grep "Received $BACKEND fd \\(\\d+\\) from service manager."; then
++    assert_eq "$(journalctl -n 1 -q -u systemd-udevd.service --invocation=2 --grep "Pushed $BACKEND fd to service manager." || :)" ""
+ fi
+ 
+ mkdir -p /run/systemd/system/systemd-udevd.service.d/
+@@ -84,24 +122,57 @@ EOF
+ SAVED_LOG_LEVEL=$(systemctl log-level)
+ systemctl log-level info
+ 
+-check
++check "$BACKEND"
+ 
+ ROOTDEV="$(bootctl -RR)"
+ 
+ MAJOR="$(udevadm info "$ROOTDEV" | grep -e '^E: MAJOR=' | sed -e 's/^E: MAJOR=//')"
+ MINOR="$(udevadm info "$ROOTDEV" | grep -e '^E: MINOR=' | sed -e 's/^E: MINOR=//')"
+-test -L "/run/udev/watch/b${MAJOR}:${MINOR}"
++if [[ "$BACKEND" == inotify ]]; then
++    test -L "/run/udev/watch/b${MAJOR}:${MINOR}"
++fi
+ 
+ cat >/run/udev/rules.d/50-testsuite.rules <<EOF
+ ACTION=="change", SUBSYSTEM=="block", KERNEL=="sda", OPTIONS:="nowatch"
+ EOF
+ 
+-check
++check "$BACKEND"
+ 
+ MAJOR="$(udevadm info "$ROOTDEV" | grep -e '^E: MAJOR=' | sed -e 's/^E: MAJOR=//')"
+ MINOR="$(udevadm info "$ROOTDEV" | grep -e '^E: MINOR=' | sed -e 's/^E: MINOR=//')"
+ test ! -e "/run/udev/watch/b${MAJOR}:${MINOR}"
+ 
++# Now force the inotify backend. The fanotify fd in the fd store is dropped, and watches are set up again
++# when devices are processed.
++cat >/run/udev/rules.d/50-testsuite.rules <<EOF
++ACTION=="add", SUBSYSTEM=="block", KERNEL=="sda", OPTIONS:="watch"
++EOF
++
++cat >/run/systemd/system/systemd-udevd.service.d/20-force-inotify.conf <<EOF
++[Service]
++Environment=SYSTEMD_UDEV_FORCE_INOTIFY_WATCH=1
++EOF
++systemctl daemon-reload
++systemctl restart systemd-udevd.service
++udevadm settle --timeout=30
++udevadm trigger -w --action add --subsystem-match=block
++journalctl --sync
++journalctl -n 1 -q -u systemd-udevd.service --invocation=0 --grep 'forced by \$SYSTEMD_UDEV_FORCE_INOTIFY_WATCH'
++check_validity
++check_synthesized_change
++
++# And switch back. If fanotify is usable, this must migrate the inotify watches.
++rm /run/systemd/system/systemd-udevd.service.d/20-force-inotify.conf
++systemctl daemon-reload
++systemctl restart systemd-udevd.service
++udevadm settle --timeout=30
++journalctl --sync
++if [[ "$BACKEND" == fanotify ]]; then
++    journalctl -n 1 -q -u systemd-udevd.service --invocation=0 --grep 'Migrating inotify watches of previous invocation to fanotify.'
++    test ! -e /run/udev/watch
++    check_synthesized_change
++fi
++
+ rm /run/udev/rules.d/00-debug.rules
+ rm /run/udev/rules.d/50-testsuite.rules
+ udevadm control --reload

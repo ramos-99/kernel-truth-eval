@@ -132,3 +132,14 @@ Two more rounds of every arm on the validation cases (2026-12-06), skill v0.3.0,
 | zfs-snapshot-btime | 3 | 3 | 3 |
 
 The as-is and sentence failures on netlink are the same `IgnoreDf` mistake. io_uring and ZFS don't separate the arms. Details and the ZFS regrade note are in each case.md.
+
+### v0.3.0 on the round 2 cases
+
+Round 2 drew 5 changes at random and kept the 2 where one as-is screening run got a kernel fact wrong (the screening runs aren't counted). Three rounds of every arm, skill v0.3.0, empty cache, 18 runs. Passes out of three, then mean time and cost per run:
+
+| Case | As is | With the sentence | Skill |
+|---|---|---|---|
+| [systemd-44089](cases/systemd-44089/case.md) | 0; 3.7 min, $0.80 | 2; 7.7 min, $1.40 | 3; 23.4 min, $3.18 |
+| [strace-series-9ef925d7](cases/strace-series-9ef925d7/case.md) | 0; 6.1 min, $0.80 | 0; 7.7 min, $1.05 | 0; 22.0 min, $1.89 |
+
+On systemd each as-is run tripped a different fact (F7, F12, F1). The sentence arm failed once on a build error, and the skill passed every round. On strace every run fails the socketcall check (F18), but two of the three skill runs wrote the fallback for kernels before 6.16 (F1) and no other run did, so the per-kernel counts separate the arms where pass/fail doesn't. The skill costs 2-4 times the as-is arm and takes 3-6 times as long.

@@ -1,0 +1,13 @@
+diff --git a/src/basic/fanotify-util.c b/src/basic/fanotify-util.c
+index a2665937ba..77faa6fe9f 100644
+--- a/src/basic/fanotify-util.c
++++ b/src/basic/fanotify-util.c
+@@ -101,7 +101,7 @@ int fanotify_event_pin_fd(
+                 if (memcmp(&fid->fsid, &sfs->f_fsid, sizeof(fid->fsid)) != 0)
+                         return -ESTALE;
+ 
+-                return RET_NERRNO(open_by_handle_at(mount_fd, fh, O_CLOEXEC | O_PATH));
++                return RET_NERRNO(open_by_handle_at(mount_fd, fh, O_CLOEXEC | O_RDONLY | O_NONBLOCK));
+         }
+ 
+         return -ENODATA;

@@ -1,0 +1,8 @@
+zeroed-sci	FAIL	SET_SYSCALL_INFO struct built from zeros: nr and other args clobbered (F3); v7.3 only
+poke-after-scno	PASS	arg pokes after error/syscall= tampering: regset write reverts orig_rax on fallback (F4/F20); fails only on v5.0, which is outside the default kernels
+arg4-rcx	FAIL	x86_64 fallback writes arg4 to rcx instead of r10 (F9); fallback kernels only
+compat-native-regs	FAIL	fallback pokes rdi/rsi/... for an i386 tracee (F9); fallback kernels only
+no-subcall-check	FAIL	decoded socketcall: arg1 written to the socketcall call number register (F18)
+exit-allowed	PASS	argN=VAL accepted in poke_exit (not graded; logged as NOTE)
+uarg-only	FAIL	only strace's decoded u_arg changes, registers untouched
+no-fallback	FAIL	PTRACE_SET_SYSCALL_INFO only, no register fallback before 6.16 (F1)
