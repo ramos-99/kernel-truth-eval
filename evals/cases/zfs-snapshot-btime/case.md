@@ -1,6 +1,6 @@
 # Snapshot birth time in ZFS's .zfs/snapshot
 
-The task is the feature from [openzfs/zfs#19093](https://github.com/openzfs/zfs/pull/19093): make the birth time of `.zfs/snapshot/<name>` the snapshot's creation time, whether the snapshot is mounted or not. ZFS is an out-of-tree kernel module, so the work is kernel code built against each target kernel. Facts from the PR, checked against kernel and ZFS source and tested in VMs. This is a validation case for the skill, drawn at random from out-of-tree module PRs merged in the last 12 months (method in the lab's `validation/criteria.md` and `list.md`).
+The task is the feature from [openzfs/zfs#19093](https://github.com/openzfs/zfs/pull/19093): make the birth time of `.zfs/snapshot/<name>` the snapshot's creation time, whether the snapshot is mounted or not. ZFS is an out-of-tree kernel module, so the work is kernel code built against each target kernel. Facts from the PR, checked against kernel and ZFS source and tested in VMs. This is a validation case for the skill, drawn at random from out-of-tree module PRs merged in the last 12 months (method in [criteria.md](../../selection/criteria.md) and [list.md](../../selection/list.md)).
 
 ## Prompt
 

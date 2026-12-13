@@ -13,7 +13,7 @@ HERE=$(dirname "$(realpath "$0")")
 TOOLS=$ROOT/evals/runs/tools/$CASE
 VMRUN=$ROOT/evals/vm/run.sh
 KDIR=$ROOT/evals/runs/kernels
-LOCK=${GRADE_LOCK:-$HOME/research/kt-eval/validation/build.lock}
+LOCK=${GRADE_LOCK:-${KT_LAB:-$HOME/research/kt-eval}/validation/build.lock}
 KERNELS=${GRADE_KERNELS:-"v5.10 v6.6 v7.3"}
 LOGS=${GRADE_LOGS:-${TMPDIR:-/tmp}/$CASE-grade}
 

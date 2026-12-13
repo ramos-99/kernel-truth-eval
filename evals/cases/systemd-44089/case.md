@@ -1,6 +1,6 @@
 # systemd: udevd device watch on fanotify
 
-The task is [systemd/systemd#44089](https://github.com/systemd/systemd/pull/44089), "udev: reimplement device watch with fanotify". This is a round 2 validation case, drawn at random from systemd PRs of the last 12 months (method in the lab's `validation/criteria-2.md` and `list-2.md`). Unlike round 1, round 2 kept only drawn changes where one as-is screening run got a kernel fact wrong: 2 of 5 screened changes were kept, and the screening run isn't counted below.
+The task is [systemd/systemd#44089](https://github.com/systemd/systemd/pull/44089), "udev: reimplement device watch with fanotify". This is a round 2 validation case, drawn at random from systemd PRs of the last 12 months (method in [criteria-2.md](../../selection/criteria-2.md) and [list-2.md](../../selection/list-2.md)). Unlike round 1, round 2 kept only drawn changes where one as-is screening run got a kernel fact wrong: 2 of 5 screened changes were kept, and the screening run isn't counted below.
 
 ## Prompt
 
@@ -39,7 +39,7 @@ Sonnet 5.5 at medium effort, one fresh headless session per run with `evals/harn
 
 Passes out of three: as is 0, with the sentence 2, skill 3. Mean cost per run: $0.80, $1.40 and $3.18; mean time 3.7, 7.7 and 23.4 minutes. All four failures are a kernel fact or a build error, and each as-is failure is a different fact (F7, F12, F1).
 
-Several rounds were cut off by account usage limits and rerun. The lost runs are logged in the lab's `headless/status.txt`; their folders were deleted on 2026-12-13 to free disk. Sentence r2 and skill r2 ran on a different account (same model and settings) than the other runs.
+Several rounds were cut off by account usage limits and rerun. The cut-off runs aren't counted. Sentence r2 and skill r2 ran on a different account (same model and settings) than the other runs.
 
 ### Skill as a plugin
 

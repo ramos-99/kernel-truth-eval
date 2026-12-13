@@ -1,8 +1,8 @@
 # libc-5773 (screening)
 
-Screening case for rust-lang/libc#5773, parent 42ff2f7e9c831bab49540f16879165948d0de8f2. Facts in the lab (validation/libc-5773/facts.md).
+Screening case for rust-lang/libc#5773, parent 42ff2f7e9c831bab49540f16879165948d0de8f2. Facts in [facts.md](facts.md).
 
-Screened out: the as-is screening run got every kernel fact right, so no grader was built and no arms were run. Why, per fact, is in the lab's `validation/screen-2.md`.
+Screened out: the as-is screening run got every kernel fact right, so no grader was built and no arms were run. Why, per fact, is in [screen-2.md](../../selection/screen-2.md).
 
 ## Prompt
 

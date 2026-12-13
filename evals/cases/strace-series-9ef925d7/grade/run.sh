@@ -10,7 +10,7 @@
 set -u
 
 ROOT=${KT_ROOT:-$HOME/research/kernel-truth-skill}
-LOCK=${GRADE_LOCK:-$HOME/research/kt-eval/validation/build.lock}
+LOCK=${GRADE_LOCK:-${KT_LAB:-$HOME/research/kt-eval}/validation/build.lock}
 KERNELS=${GRADE_KERNELS:-"v5.10 v6.6 v7.3"}  # v5.0 (pre-GET_SYSCALL_INFO) is outside the case rules (5.10+); add it with GRADE_KERNELS
 CASE=strace-series-9ef925d7
 here=$(dirname "$(realpath "$0")")

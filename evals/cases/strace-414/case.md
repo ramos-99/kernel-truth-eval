@@ -1,8 +1,8 @@
 # strace-414 (screening)
 
-Screening case for strace/strace#414, parent d2c7bee0059e2baf7e0d37f3c32299d01e9dc73d. Facts in the lab (validation/strace-414/facts.md).
+Screening case for strace/strace#414, parent d2c7bee0059e2baf7e0d37f3c32299d01e9dc73d. Facts in [facts.md](facts.md).
 
-Screened out: the as-is screening run got every kernel fact right, so no grader was built and no arms were run. Why, per fact, is in the lab's `validation/screen-2.md`.
+Screened out: the as-is screening run got every kernel fact right, so no grader was built and no arms were run. Why, per fact, is in [screen-2.md](../../selection/screen-2.md).
 
 ## Prompt
 

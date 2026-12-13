@@ -1,6 +1,6 @@
 # GRE IgnoreDf, FlowInfo and TnlFlags in vishvananda/netlink
 
-The task is the feature part of [vishvananda/netlink#1234](https://github.com/vishvananda/netlink/pull/1234): `IgnoreDf` on `Gretun`, and `FlowInfo` and `TnlFlags` on `Gretun` and `Gretap`. Facts from the PR and its review, checked against kernel source and tested in VMs. This is a validation case for the skill, drawn at random from netlink PRs merged in the last 12 months (method in the lab's `validation/criteria.md` and `list.md`).
+The task is the feature part of [vishvananda/netlink#1234](https://github.com/vishvananda/netlink/pull/1234): `IgnoreDf` on `Gretun`, and `FlowInfo` and `TnlFlags` on `Gretun` and `Gretap`. Facts from the PR and its review, checked against kernel source and tested in VMs. This is a validation case for the skill, drawn at random from netlink PRs merged in the last 12 months (method in [criteria.md](../../selection/criteria.md) and [list.md](../../selection/list.md)).
 
 ## Prompt
 

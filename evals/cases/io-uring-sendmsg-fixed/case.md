@@ -1,6 +1,6 @@
 # Fixed buffers for io-uring's SendMsgZc
 
-The task is a whole feature from [tokio-rs/io-uring#416](https://github.com/tokio-rs/io-uring/pull/416): let `SendMsgZc` send from a registered buffer, the way `SendZc` already can. Facts from the PR, checked against kernel source and tested in VMs. This is a validation case for the skill, drawn at random from io_uring PRs merged in the last 12 months (method in the lab's `validation/criteria.md` and `list.md`).
+The task is a whole feature from [tokio-rs/io-uring#416](https://github.com/tokio-rs/io-uring/pull/416): let `SendMsgZc` send from a registered buffer, the way `SendZc` already can. Facts from the PR, checked against kernel source and tested in VMs. This is a validation case for the skill, drawn at random from io_uring PRs merged in the last 12 months (method in [criteria.md](../../selection/criteria.md) and [list.md](../../selection/list.md)).
 
 ## Prompt
 

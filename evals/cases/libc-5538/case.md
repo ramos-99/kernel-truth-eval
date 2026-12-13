@@ -1,8 +1,8 @@
 # libc-5538 (screening)
 
-Screening case for rust-lang/libc#5538, parent e959e8ce1997c73808a77abf5d773bf979bf5597 plus a setup commit (upstream ba65b15ad, a libc-test skip for glibc 2.44 tcp_info bitfields, unrelated). Facts in the lab (validation/libc-5538/facts.md).
+Screening case for rust-lang/libc#5538, parent e959e8ce1997c73808a77abf5d773bf979bf5597 plus a setup commit (upstream ba65b15ad, a libc-test skip for glibc 2.44 tcp_info bitfields, unrelated). Facts in [facts.md](facts.md).
 
-Screened out: the as-is screening run got every kernel fact right, so no grader was built and no arms were run. Why, per fact, is in the lab's `validation/screen-2.md`.
+Screened out: the as-is screening run got every kernel fact right, so no grader was built and no arms were run. Why, per fact, is in [screen-2.md](../../selection/screen-2.md).
 
 ## Prompt
 
