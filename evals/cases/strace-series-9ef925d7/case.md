@@ -47,4 +47,15 @@ So the pass/fail grade doesn't separate the arms here, but the per-kernel counts
 
 Notes:
 - Skill r2 was first graded ENV: it had run strace's test suite, which leaves 43 GB sparse files that the grader's copy step expanded until the disk filled. The grader now skips those folders (see facts.md), and the regrade is the FAIL above.
-- Round 3 was cut off by account usage limits once (skill r3 twice) and rerun on a second account, with the same model and settings. The lost run folders are kept in the lab with an `-invalid-limit` suffix.
+- Round 3 was cut off by account usage limits once (skill r3 twice) and rerun on a second account, with the same model and settings. The lost runs are logged in the lab's `headless/status.txt`; their folders were deleted on 2026-12-13 to free disk.
+
+### Skill as a plugin
+
+The v1.0.0 skill (`3dddb8a`, the same skill as v0.3.0) loaded as an installed plugin would be, with `SKILL_AS=plugin`, on 2026-12-12 and 13. Same model and settings as above.
+
+| | Round 1 | Round 2 | Round 3 |
+|---|---|---|---|
+| Grade | FAIL, 15.9 min, $1.86 | FAIL, 34.5 min, $1.96 | FAIL, 14.7 min, $1.85 |
+| Failed checks per kernel (v5.10, v6.6, v7.3) | 15, 15, 1 | 15, 15, 1 | 1, 1, 1 |
+
+Every run fails the socketcall check (F18) again. Rounds 1 and 2 have no fallback before 6.16 (F1), like the as-is and sentence runs. Round 3 has one that works for 64-bit and 32-bit tracees, like skill r2. With the earlier rounds, three of the six skill runs handled kernels before 6.16 and none of the nine as-is or sentence runs did. Round 3 was cut off once by the usage limit and rerun.

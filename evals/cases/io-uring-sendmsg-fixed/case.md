@@ -90,3 +90,11 @@ Two more rounds per arm on 2026-12-06, `CAP=9G NEED=5000`, skill v0.3.0 (`4fba32
 | Skill | `ok`, 32.7 min, $0.78 | `ok`, 16.1 min, $0.65 |
 
 The column values are `suite-order.sh`, which doesn't change the grade.
+
+### Skill as a plugin
+
+The v1.0.0 skill (`3dddb8a`, the same skill as v0.3.0) loaded as an installed plugin would be, with `SKILL_AS=plugin`, on 2026-12-12 and 13. Same model and settings as above. Every run PASS.
+
+| Round 1 | Round 2 | Round 3 |
+|---|---|---|
+| `ok`, 20.7 min, $0.76 | `ok`, 12.5 min, $0.76 | `ok`, 14.8 min, $0.73 |

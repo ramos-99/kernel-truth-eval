@@ -143,3 +143,17 @@ Round 2 drew 5 changes at random and kept the 2 where one as-is screening run go
 | [strace-series-9ef925d7](cases/strace-series-9ef925d7/case.md) | 0; 6.1 min, $0.80 | 0; 7.7 min, $1.05 | 0; 22.0 min, $1.89 |
 
 On systemd each as-is run tripped a different fact (F7, F12, F1). The sentence arm failed once on a build error, and the skill passed every round. On strace every run fails the socketcall check (F18), but two of the three skill runs wrote the fallback for kernels before 6.16 (F1) and no other run did, so the per-kernel counts separate the arms where pass/fail doesn't. The skill costs 2-4 times the as-is arm and takes 3-6 times as long.
+
+### v1.0.0 as a plugin
+
+v1.0.0 (`3dddb8a`) is v0.3.0 with plugin manifests and a license, so the runs above count for it. To check that installing it as a plugin changes nothing, the skill arm was run again on all five cases with `SKILL_AS=plugin`, which loads the skill repo with `--plugin-dir` instead of copying it into the project. Three rounds per case, on 2026-12-12 and 13. Details are in each case.md.
+
+| Case | Passes, plugin | Passes, project skill | Mean time, plugin | Mean cost, plugin |
+|---|---|---|---|---|
+| io-uring-sendmsg-fixed | 3 | 3 | 16.0 min | $0.75 |
+| netlink-gre-fields | 3 | 3 | 6.1 min | $0.85 |
+| zfs-snapshot-btime | 3 | 3 | 8.5 min | $0.78 |
+| strace-series-9ef925d7 | 0 | 0 | 21.7 min | $1.89 |
+| systemd-44089 | 3 | 3 | 31.3 min | $3.50 |
+
+The 15 runs cost $23.30, against $23.14 for the 15 project-skill runs. The plugin loads the skill as `kernel-truth:kernel-truth` and its agents under the same prefix. Every run called `kernel-truth:kernel-reviewer` before finishing, as the skill requires.

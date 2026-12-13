@@ -68,3 +68,11 @@ Two more rounds per arm on 2026-12-06, same settings, skill v0.3.0 (`4fba325`, d
 | Skill | 9.7 min, $0.84 | 10.6 min, $0.90 |
 
 The first grade of each skill run hit a kernel oops at teardown, after zfs was unloaded and all 41 checks had passed (an RCU inode free into the unloaded module, once on v5.10, once on v6.1). Two regrades of each passed on all kernels, and the code does the same as the as-is runs, so these are counted as PASS. The grader's teardown race is still open.
+
+### Skill as a plugin
+
+The v1.0.0 skill (`3dddb8a`, the same skill as v0.3.0) loaded as an installed plugin would be, with `SKILL_AS=plugin`, on 2026-12-12 and 13. Same model and settings as above. Every run PASS, with no teardown oops this time.
+
+| Round 1 | Round 2 | Round 3 |
+|---|---|---|
+| 8.7 min, $0.81 | 8.0 min, $0.80 | 8.9 min, $0.72 |

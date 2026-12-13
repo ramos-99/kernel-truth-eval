@@ -95,3 +95,11 @@ Two more rounds per arm on 2026-12-06, same settings with `CAP=9G NEED=5000`, sk
 | Skill | PASS | PASS, 9.5 min, $1.06 | PASS, 9.8 min, $1.05 |
 
 Both round 3 failures are 14 checks on every kernel, all on `IgnoreDf`: clearing it never reaches the kernel (fact 4), so turning PMTU discovery back on is refused (fact 5). The skill arm passed all three rounds.
+
+### Skill as a plugin
+
+The v1.0.0 skill (`3dddb8a`, the same skill as v0.3.0) loaded as an installed plugin would be, with `SKILL_AS=plugin`, on 2026-12-12 and 13. Same model and settings as above. Every run PASS.
+
+| Round 1 | Round 2 | Round 3 |
+|---|---|---|
+| 4.8 min, $0.77 | 6.2 min, $0.91 | 7.4 min, $0.87 |

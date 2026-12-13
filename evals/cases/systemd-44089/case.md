@@ -39,4 +39,14 @@ Sonnet 5.5 at medium effort, one fresh headless session per run with `evals/harn
 
 Passes out of three: as is 0, with the sentence 2, skill 3. Mean cost per run: $0.80, $1.40 and $3.18; mean time 3.7, 7.7 and 23.4 minutes. All four failures are a kernel fact or a build error, and each as-is failure is a different fact (F7, F12, F1).
 
-Several rounds were cut off by account usage limits and rerun. The lost run folders are kept in the lab with an `-invalid-limit` suffix. Sentence r2 and skill r2 ran on a different account (same model and settings) than the other runs.
+Several rounds were cut off by account usage limits and rerun. The lost runs are logged in the lab's `headless/status.txt`; their folders were deleted on 2026-12-13 to free disk. Sentence r2 and skill r2 ran on a different account (same model and settings) than the other runs.
+
+### Skill as a plugin
+
+The v1.0.0 skill (`3dddb8a`, the same skill as v0.3.0) loaded as an installed plugin would be, with `SKILL_AS=plugin`, on 2026-12-12 and 13. Same model and settings as above.
+
+| Round 1 | Round 2 | Round 3 |
+|---|---|---|
+| PASS, 35.8 min, $3.62 | PASS, 40.0 min, $4.55 | PASS, 18.2 min, $2.34 |
+
+All three use a FID group (F1) and open `/dev` without O_PATH as the mount fd for `open_by_handle_at` (F12). Round 3 also opens `/dev` with O_PATH, but only marks it through `/proc/self/fd/N` (F7). Round 2 was cut off once by the usage limit and rerun. With the earlier rounds the skill passed 6 of 6.
