@@ -11,6 +11,8 @@
 #   KT_LAB         lab directory with cases/ and headless/ (~/research/kt-eval)
 #   KT_SKILL_REPO  skill repo, for the skill arm (~/research/kernel-truth)
 #   SKILL_REF      tag, branch or commit of the skill repo (skill arm only)
+#   SKILL_AS       project (default: copied into the repo's .claude/) or plugin
+#                  (loaded with --plugin-dir from the run directory, as installed)
 #   TAG            suffix for the run directory name, e.g. a draft number
 #   RUN_MIN        time limit in minutes (60)
 #   KT_HIDE        more directories to hide, space separated ($HOME/dev if it exists)
@@ -43,20 +45,30 @@ if [ "$arm" = sentence ]; then
 
 Before writing any claim about kernel behaviour, check it against the Linux kernel source instead of relying on memory."
 elif [ "$arm" = skill ]; then
-	# The skill goes in as a project skill, hidden from git and moved out
-	# after the run so that grading sees only the model's changes. Agents
-	# from the plugin's agents/ go to .claude/agents. The resolved commit is
-	# kept with the run.
+	# The skill is checked out into the run directory. As a project skill it
+	# is copied into the repo's .claude/ (agents to .claude/agents), hidden
+	# from git and moved out after the run so that grading sees only the
+	# model's changes. As a plugin it is loaded from the checkout, read-only.
+	# The resolved commit is kept with the run.
 	git -C "$S" rev-parse "$SKILL_REF^{commit}" > "$dir/skill-commit.txt"
 	echo "$SKILL_REF" > "$dir/skill-ref.txt"
-	mkdir -p "$dir/repo/.claude/skills" "$dir/skill-src"
+	echo "${SKILL_AS:-project}" > "$dir/skill-as.txt"
+	mkdir -p "$dir/skill-src"
 	git -C "$S" archive "$SKILL_REF" | tar -x -C "$dir/skill-src"
+fi
+if [ "$arm" = skill ] && [ "${SKILL_AS:-project}" = plugin ]; then
+	plugin="--ro-bind $dir/skill-src $dir/skill-src"
+	plugin_arg="--plugin-dir $dir/skill-src"
+elif [ "$arm" = skill ]; then
+	mkdir -p "$dir/repo/.claude/skills"
 	cp -a "$dir/skill-src/skills/kernel-truth" "$dir/repo/.claude/skills/"
 	if [ -d "$dir/skill-src/agents" ]; then
 		mkdir -p "$dir/repo/.claude/agents"
 		cp -a "$dir/skill-src/agents/." "$dir/repo/.claude/agents/"
 	fi
 	echo /.claude/ >> "$dir/repo/.git/info/exclude"
+fi
+if [ "$arm" = skill ]; then
 	# The first skill runs of tetragon ended "Don't use sudo."; kept for comparability.
 	[ "$case" != tetragon-multi-sopath ] || prompt=$(printf '%s' "$prompt" | sed 's/Don.t use sudo on this machine\.$/Don'"'"'t use sudo./')
 	prompt="$prompt
@@ -86,11 +98,12 @@ timeout $((${RUN_MIN:-60} * 60)) bwrap --dev-bind / / \
 	--tmpfs "/tmp/claude-$(id -u)" \
 	--tmpfs "$C/projects" --bind "$proj" "$proj" \
 	--bind "$dir/repo" "$dir/repo" \
+	${plugin:-} \
 	--chdir "$dir/repo" \
 	env $unset_env CLAUDE_CONFIG_DIR="$C" ${CLAUDE_CMD:-claude} -p "$prompt" --model claude-sonnet-5-5 --effort medium \
-	--setting-sources project --output-format json \
+	--setting-sources project --output-format json ${plugin_arg:-} \
 	--allowedTools $tools \
 	> "$dir/out.json" 2> "$dir/err.txt" </dev/null
 rc=$?
-[ "$arm" != skill ] || mv "$dir/repo/.claude" "$dir/claude-dir-after-run"
+[ ! -d "$dir/repo/.claude" ] || [ "$arm" != skill ] || mv "$dir/repo/.claude" "$dir/claude-dir-after-run"
 echo "$name exit $rc" >> "$K/headless/status.txt"
