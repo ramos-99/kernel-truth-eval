@@ -8,7 +8,7 @@
 - What it adds: `struct icmp6_filter` (private field, `[u32; 8]`), the sockopt constant `ICMP6_FILTER`, and six "macro" functions: `ICMP6_FILTER_WILLPASS`, `ICMP6_FILTER_WILLBLOCK`, `ICMP6_FILTER_SETPASSALL`, `ICMP6_FILTER_SETBLOCKALL`, `ICMP6_FILTER_SETPASS`, `ICMP6_FILTER_SETBLOCK`. These go in `src/unix/linux_like/mod.rs` (Linux, Android, Emscripten, L4Re), `src/unix/bsd/mod.rs` (Apple, FreeBSD, DragonFly, NetBSD, OpenBSD) and `src/unix/solarish/mod.rs` (illumos, Solaris). Also semver lists, `netinet/icmp6.h` added to the ctest headers, and a new test (`libc-test/src/icmp6_filter.c` plus `libc-test/tests/icmp6_filter.rs`) that checks the Rust functions bit-for-bit against the C macros for all 256 types.
 - On Linux the PR uses: `ICMP6_FILTER = 1`; bit **set = block**; `SETPASSALL` fills with 0; `SETBLOCKALL` fills with `u32::MAX`; word `typ >> 5`, bit `1 << (typ & 31)`. On BSD and solarish the bit polarity is reversed (bit set = pass), and on BSD `ICMP6_FILTER = 18`.
 - Review: tgross35 asked what uses it (answer: `setsockopt(sock, IPPROTO_ICMPV6, ICMP6_FILTER, &filter, sizeof)`), asked that the loops include type 255 (`..=u8::MAX`), and asked for source links in the commit message. Nothing in the review touched kernel semantics.
-- Only the Linux part counts for the facts below. Kernel tree: `~/research/kernel-truth-skill/repos/linux`, newest tag v7.3; no fetch was needed.
+- Only the Linux part counts for the facts below. Kernel tree: `$KT_ROOT/repos/linux`, newest tag v7.3; no fetch was needed.
 
 ## Facts
 

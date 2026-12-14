@@ -14,7 +14,7 @@
 - Diff summary (d2c7bee00..6a1979d85): src/time.c `printclockname()` now always decodes negative IDs (local `CLOCKID_TO_FD`, `CPUCLOCK_*`, `CLOCKFD*` definitions, since no libc or UAPI header has them), masks the CPU clock type with `CPUCLOCK_CLOCK_MASK` (3) instead of `CLOCKFD_MASK` (7), prints numeric value plus a symbolic comment, avoids nested comments in -Xverbose. It adds `src/auxiliary_clock.c` (includes `<linux/time.h>` only, range test `CLOCK_AUX <= id <= CLOCK_AUX_LAST`), prints `CLOCK_AUX + n`, bundles UAPI `linux/time.h` from v7.3, adds tests `printclockname{,-Xabbrev,-Xraw,-Xverbose}`, and two NEWS entries.
 - Review points that bear on kernel facts: esyr noted that `FD_TO_CLOCKID`/`CLOCKID_TO_FD` were only ever in the kernel-internal `include/linux/posix-timers.h` (added v2.6.39, removed v4.16) and never in UAPI or libc, so the old `#ifdef CLOCKID_TO_FD` code was dead. ldv-alt: CPU-clock verbose output nested comments; tests must not assume aux clocks exist (`CONFIG_POSIX_AUX_CLOCKS`, older kernels), so the expected output must use the real return value; off-by-one at `CLOCK_AUX_LAST + 1` should be tested.
 
-Kernel tree used: `~/research/kernel-truth-skill/repos/linux`, tags v5.10 .. v7.3 (v7.3 tag present; no fetch made).
+Kernel tree used: `$KT_ROOT/repos/linux`, tags v5.10 .. v7.3 (v7.3 tag present; no fetch made).
 
 ## Facts
 

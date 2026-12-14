@@ -4,7 +4,7 @@
 # gperf 3.1 (built from the GNU tarball), and virtio_blk.ko for the Ubuntu
 # mainline v5.10 kernel (CONFIG_VIRTIO_BLK=m there; v6.6 and v7.3 have it =y).
 set -e
-ROOT=${ROOT:-$HOME/research/kernel-truth-skill}
+ROOT=${ROOT:-$HOME/research/kernel-truth-eval}
 T=$ROOT/evals/runs/tools/systemd-44089
 mkdir -p "$T"
 cd "$T"

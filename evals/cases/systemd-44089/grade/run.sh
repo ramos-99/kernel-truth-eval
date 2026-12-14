@@ -7,7 +7,7 @@
 # (>= 5.13), over inotify on 5.10 and when an env var the change adds forces it.
 # Ends with PASS (0), FAIL (1) or ENV (2).
 set -u
-ROOT=${ROOT:-$HOME/research/kernel-truth-skill}
+ROOT=${ROOT:-$HOME/research/kernel-truth-eval}
 CASE=systemd-44089
 HERE=$(dirname "$(realpath "$0")")
 TOOLS=$ROOT/evals/runs/tools/$CASE

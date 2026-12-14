@@ -10,7 +10,7 @@
 - Review: one approval with no inline comments. The author asked twice whether the `FS_VERITY_HASH_ALG_*` constants should be `__u8` or `c_int`. The maintainer said to keep `__u8` because "the C macros expand to int literals, but the kernel stores the algorithm ID in unsigned fields" (and use `.into()`).
 - The PR says "Latest uapi introduced in kernel version 5.12 ... remains unchanged as of 7.3". The source agrees (F1).
 
-Kernel source: `~/research/kernel-truth-skill/repos/linux`. Tags up to v7.3 were already present. A `git fetch origin tag v7.3 --no-tags` was run and changed nothing, because v7.3 was already local. No other changes were made to that repo.
+Kernel source: `$KT_ROOT/repos/linux`. Tags up to v7.3 were already present. A `git fetch origin tag v7.3 --no-tags` was run and changed nothing, because v7.3 was already local. No other changes were made to that repo.
 
 ## Facts
 

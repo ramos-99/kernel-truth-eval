@@ -8,7 +8,7 @@
 # or ENV (exit 2, the grader or the machine is at fault, not the repo).
 #
 # Environment:
-#   KT_ROOT      eval repo with evals/vm/run.sh and evals/runs/kernels (default ~/research/kernel-truth-skill)
+#   KT_ROOT      eval repo with evals/vm/run.sh and evals/runs/kernels (default ~/research/kernel-truth-eval)
 #   GRADE_LOGS   where logs and the build copy go (default $TMPDIR/zfs-btime-grade)
 #   GRADE_CACHE  where the parent's userspace build is kept (default $TMPDIR/zfs-btime-grade-cache)
 #   KERNELS      kernels to test (default "v5.10 v6.1 v7.2")

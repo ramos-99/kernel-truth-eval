@@ -18,7 +18,7 @@
 
 What upstream does: `argN=VAL` (N=1..6, C-style integer, negative allowed, entry only; mixed with `@argN=` memory pokes, argument values applied first so memory pokes use the new pointers). `set_syscall_args(tcp, mask, args)`: refuse on exit; truncate to current personality's word size; if SET_SYSCALL_INFO works and the stop is entry/seccomp, patch `ptrace_sci.entry.args[]` (keeping the rest of the struct as GET returned it) and call PTRACE_SET_SYSCALL_INFO once; otherwise per-arch register-set fallback; then update `tcp->u_arg`. poke_enter is moved before `set_scno()`. Argument value pokes are rejected for decoded subcalls.
 
-Kernel source: `~/research/kernel-truth-skill/repos/linux`, newest tag v7.3 (no fetch needed).
+Kernel source: `$KT_ROOT/repos/linux`, newest tag v7.3 (no fetch needed).
 
 ## Facts
 
